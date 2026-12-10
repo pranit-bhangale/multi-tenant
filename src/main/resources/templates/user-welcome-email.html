@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome</title>
+</head>
+<body style="margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #1f2937; background-color: #f3f4f6; line-height: 1.6;">
+<div style="max-width: 560px; margin: 0 auto; padding: 32px; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px;">
+    <h2 style="margin-top: 0; color: #16a34a;">
+        Welcome to <span th:text="${appName}">Multi-Tenant Workspace</span>!
+    </h2>
+
+    <p>Hi <strong th:text="${username}">User</strong>,</p>
+
+    <p>Your user account has been registered inside your organization workspace.</p>
+
+    <div style="margin: 20px 0; padding: 16px; background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <p style="margin: 4px 0;">
+            <strong>Organization Code:</strong>
+            <span th:text="${companyCode}">company</span>
+        </p>
+        <p style="margin: 4px 0;">
+            <strong>Username:</strong>
+            <span th:text="${username}">username</span>
+        </p>
+    </div>
+
+    <p>
+        Sign in using your workspace link:<br>
+        <a th:href="${loginLink}" th:text="${loginLink}" style="color: #2563eb;">Login Link</a>
+    </p>
+
+    <p style="margin-bottom: 0; color: #6b7280; font-size: 14px;">
+        Regards,<br>
+        <span th:text="${appName}">Multi-Tenant Workspace</span> Team
+    </p>
+</div>
+</body>
+</html>
