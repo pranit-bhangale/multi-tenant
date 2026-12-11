@@ -1,42 +1,42 @@
 services:
   postgres:
-    image: postgres:17-alpine
-    container_name: multi-tenant-postgres
+    image: postgres:latest
+    container_name: tenant-database
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME:-mydatabase}
-      POSTGRES_USER: ${DB_USERNAME:-myuser}
+      POSTGRES_DB: ${DB_NAME:-tenant_db}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
     ports:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-myuser} -d ${DB_NAME:-mydatabase}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-tenant_db}" ]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 10s
     networks:
-      - multi-tenant-net
+      - tenant-network
 
   redis:
-    image: redis:7-alpine
-    container_name: multi-tenant-redis
+    image: redis:latest
+    container_name: tenant-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command: [ "redis-server", "--appendonly", "yes" ]
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 5s
     networks:
-      - multi-tenant-net
+      - tenant-network
 
   mailpit:
     image: axllent/mailpit:latest
@@ -46,7 +46,7 @@ services:
       - "${MAIL_PORT:-1025}:1025"
       - "8025:8025"
     networks:
-      - multi-tenant-net
+      - tenant-network
 
   grafana-lgtm:
     image: grafana/otel-lgtm:latest
@@ -57,11 +57,11 @@ services:
       - "4317:4317"
       - "4318:4318"
     networks:
-      - multi-tenant-net
+      - tenant-network
 
 networks:
   multi-tenant-net:
-    name: multi-tenant-net
+    name: tenant-network
     driver: bridge
 
 volumes:
