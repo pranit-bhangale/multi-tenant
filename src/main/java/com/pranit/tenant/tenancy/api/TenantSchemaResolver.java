@@ -1,5 +1,6 @@
 package com.pranit.tenant.tenancy.api;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -25,14 +26,13 @@ public interface TenantSchemaResolver {
     ResolvedTenant resolveByCompanyCode(String companyCode);
 
     /**
+     * Returns all non-deleted provisioned tenants ({@code APPROVED}, {@code ACTIVE},
+     * {@code INACTIVE}, {@code SUSPENDED}) for schema-level maintenance tasks.
+     */
+    List<ResolvedTenant> findAllProvisionedTenants();
+
+    /**
      * Immutable projection of a resolved tenant.
-     *
-     * @param tenantId    tenant UUID
-     * @param companyCode normalized company code
-     * @param schemaName  PostgreSQL schema name
-     * @param status      current tenant status name ({@code PENDING}, {@code PROVISIONING},
-     *                    {@code APPROVED}, {@code ACTIVE}, {@code SUSPENDED}, {@code INACTIVE})
-     * @param active      {@code true} ONLY when status is {@code ACTIVE}
      */
     record ResolvedTenant(
             UUID tenantId,

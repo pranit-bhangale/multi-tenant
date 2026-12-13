@@ -79,6 +79,7 @@ public record UserDetail(
                 .tenantId(parsed.tenantId())
                 .schemaName(resolvedSchema)
                 .username(parsed.username())
+                .email(parsed.email())
                 .authorities(buildAuthorities(parsed.roles(), parsed.permissions()))
                 .deleted(false)
                 .enabled(true)

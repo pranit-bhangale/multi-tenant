@@ -1,9 +1,10 @@
 package com.pranit.tenant;
 
-import com.pranit.tenant.auth.application.dto.AuthTokenResponse;
 import com.pranit.tenant.auth.application.dto.LoginRequest;
 import com.pranit.tenant.auth.application.dto.RegisterRequest;
+import com.pranit.tenant.auth.application.service.AuthService.IssuedSession;
 import com.pranit.tenant.auth.application.service.impl.AuthServiceImpl;
+import com.pranit.tenant.auth.controller.AuthController;
 import com.pranit.tenant.auth.internal.domain.entity.RefreshToken;
 import com.pranit.tenant.auth.internal.repository.RefreshTokenJpaRepository;
 import com.pranit.tenant.identity.api.PermissionName;
@@ -27,10 +28,12 @@ import com.pranit.tenant.security.internal.properties.CookieProperties;
 import com.pranit.tenant.security.internal.properties.JwtProperties;
 import com.pranit.tenant.security.internal.redis.RedisTokenRevocationStore;
 import com.pranit.tenant.shared.api.exception.InvalidTenantStateException;
+import com.pranit.tenant.shared.api.exception.TokenExpiredDomainException;
 import com.pranit.tenant.shared.api.exception.TokenReuseDetectedException;
 import com.pranit.tenant.tenancy.api.TenantContext;
 import com.pranit.tenant.tenancy.api.TenantSchemaResolver;
 import com.pranit.tenant.tenancy.api.TenantSchemaResolver.ResolvedTenant;
+import com.pranit.tenant.tenancy.api.TenantValidationService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,11 +54,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -64,14 +71,16 @@ import static org.mockito.Mockito.when;
 /**
  * Unit tests verifying:
  * - Platform Admin login without {@code companyCode}
- * - Tenant login/registration rejecting unapproved tenants
- * - Cookie-only JWT delivery, single-use refresh rotation (no {@code familyId}), reuse detection
+ * - Tenant login/registration/refresh rejecting non-active tenants
+ * - Cookie-only JWT delivery via {@link AuthController}, single-use refresh rotation, reuse detection
  * - Dual access+refresh Redis/DB logout revocation on virtual threads
+ * - Millisecond-precision {@code iat_ms} revocation cutoff preventing same-second false positives
  * - {@code USER_WELCOME} email dispatch via {@link EmailRouter} on registration
  */
 class AuthServiceImplTest {
 
     private final TenantSchemaResolver tenantSchemaResolver = mock(TenantSchemaResolver.class);
+    private final TenantValidationService tenantValidationService = mock(TenantValidationService.class);
     private final UserAuthGateway userAuthGateway = mock(UserAuthGateway.class);
     private final AuthenticationManager authenticationManager = mock(AuthenticationManager.class);
     private final UserDetailService userDetailService = mock(UserDetailService.class);
@@ -84,7 +93,10 @@ class AuthServiceImplTest {
 
     private JwtProperties jwtProperties;
     private JwtTokenService jwtTokenService;
+    private TokenRevocationService revocationService;
+    private TokenCookieService cookieService;
     private AuthServiceImpl authService;
+    private AuthController authController;
 
     private final UUID tenantId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
@@ -100,28 +112,30 @@ class AuthServiceImplTest {
         when(tenantSchemaResolver.resolveByCompanyCode("approved_co"))
                 .thenReturn(new ResolvedTenant(UUID.randomUUID(), "approved_co", "tenant_approved_co", "APPROVED", false));
         when(tenantSchemaResolver.resolveTenantSchema(tenantId)).thenReturn("tenant_acme");
+        when(tenantValidationService.isTenantActive(tenantId)).thenReturn(true);
         when(emailRouter.buildLoginLink("acme")).thenReturn("http://localhost:3000/login?companyCode=acme");
 
         jwtProperties = new JwtProperties("multi-tenant-test", 900, 86400, "", "");
         final CookieProperties cookieProperties = new CookieProperties("accessToken", "refreshToken", true, false, "Lax");
         final RsaKeyProvider keyProvider = new RsaKeyProvider(jwtProperties);
         jwtTokenService = new JwtTokenServiceImpl(jwtProperties, keyProvider);
-        final TokenRevocationService revocationService = new RedisTokenRevocationStore(redisTemplate, jwtProperties);
-        final TokenCookieService cookieService = new CookieTokenServiceImpl(cookieProperties, jwtProperties);
+        revocationService = new RedisTokenRevocationStore(redisTemplate, jwtProperties);
+        cookieService = new CookieTokenServiceImpl(cookieProperties, jwtProperties);
 
         authService = new AuthServiceImpl(
                 tenantSchemaResolver,
+                tenantValidationService,
                 userAuthGateway,
                 authenticationManager,
                 userDetailService,
                 jwtTokenService,
                 revocationService,
-                cookieService,
                 refreshTokenRepository,
                 emailRouter,
                 Executors.newVirtualThreadPerTaskExecutor(),
                 txManager
         );
+        authController = new AuthController(authService, cookieService);
     }
 
     @AfterEach
@@ -152,12 +166,14 @@ class AuthServiceImplTest {
         when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(inv -> inv.getArgument(0));
 
         final MockHttpServletResponse response = new MockHttpServletResponse();
-        final AuthTokenResponse metadata = authService.login(LoginRequest.builder()
+        final var body = authController.login(LoginRequest.builder()
                 .companyCode(null)
                 .username("platform_admin")
                 .password("PlatformAdmin@123")
-                .build(), response);
+                .build(), response).getBody();
 
+        assertThat(body).isNotNull();
+        final var metadata = body.data();
         assertThat(metadata.tenantId()).isNull();
         assertThat(metadata.schemaName()).isEqualTo(TenantContext.PLATFORM_SCHEMA);
         assertThat(metadata.roles()).containsExactly(RoleName.PLATFORM_ADMIN);
@@ -166,7 +182,7 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void registerValidatesApprovedTenantAndSendsUserWelcomeEmail() {
+    void registerValidatesActiveTenantAndSendsUserWelcomeEmail() {
         when(userAuthGateway.registerStandardUser("alice", "alice@acme.com", "SecretPass123"))
                 .thenReturn(UserSummary.builder()
                         .id(userId)
@@ -210,7 +226,7 @@ class AuthServiceImplTest {
                 .companyCode("approved_co")
                 .username("bob")
                 .password("SecretPass123")
-                .build(), new MockHttpServletResponse()))
+                .build()))
                 .isInstanceOf(InvalidTenantStateException.class)
                 .hasMessageContaining("APPROVED");
     }
@@ -239,11 +255,11 @@ class AuthServiceImplTest {
         when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(inv -> inv.getArgument(0));
 
         final MockHttpServletResponse loginResponse = new MockHttpServletResponse();
-        final AuthTokenResponse issued = authService.login(LoginRequest.builder()
+        final var issued = authController.login(LoginRequest.builder()
                 .companyCode("acme")
                 .username("alice")
                 .password("SecretPass123")
-                .build(), loginResponse);
+                .build(), loginResponse).getBody().data();
 
         assertThat(issued.username()).isEqualTo("alice");
         verifyNoInteractions(emailRouter);
@@ -269,7 +285,7 @@ class AuthServiceImplTest {
         final MockHttpServletRequest refreshReq = new MockHttpServletRequest();
         refreshReq.setCookies(loginRefreshCookie);
         final MockHttpServletResponse refreshResponse = new MockHttpServletResponse();
-        authService.refresh(null, refreshReq, refreshResponse);
+        authController.refresh(null, refreshReq, refreshResponse);
 
         assertThat(storedToken.isRevoked()).isTrue();
         assertThat(storedToken.getReplacedByJti()).isNotBlank();
@@ -284,7 +300,7 @@ class AuthServiceImplTest {
         logoutReq.setCookies(rotatedAccessCookie, rotatedRefreshCookie);
         final MockHttpServletResponse logoutResponse = new MockHttpServletResponse();
 
-        authService.logout(null, logoutReq, logoutResponse);
+        authController.logout(null, logoutReq, logoutResponse);
 
         assertThat(logoutResponse.getCookie("accessToken").getMaxAge()).isZero();
         assertThat(logoutResponse.getCookie("refreshToken").getMaxAge()).isZero();
@@ -293,11 +309,47 @@ class AuthServiceImplTest {
                 eq("auth:revoked:access:" + newAccessParsed.jti()),
                 eq("revoked"),
                 any(Duration.class));
-        verify(refreshTokenRepository).revokeAllForUser(userId);
-        verify(valueOps).set(
+        verify(refreshTokenRepository, atLeastOnce()).revokeAllForUser(userId);
+        verify(valueOps, atLeastOnce()).set(
                 eq("auth:revoked:user:" + tenantId + ":" + userId),
                 any(String.class),
                 eq(Duration.ofSeconds(jwtProperties.accessTokenTtlSeconds())));
+    }
+
+    @Test
+    void refreshRejectsSuspendedTenantAndPersistsExpiredRevocation() {
+        final UserDetail userDetail = UserDetail.builder()
+                .userId(userId)
+                .tenantId(tenantId)
+                .schemaName("tenant_acme")
+                .username("alice")
+                .enabled(true)
+                .deleted(false)
+                .accountNonExpired(true)
+                .accountNonLocked(true)
+                .credentialsNonExpired(true)
+                .build();
+
+        final String jti = UUID.randomUUID().toString();
+        final String refreshJwt = jwtTokenService.issueRefreshToken(userDetail, jti);
+
+        when(tenantValidationService.isTenantActive(tenantId)).thenReturn(false);
+        assertThatThrownBy(() -> authService.refresh(refreshJwt))
+                .isInstanceOf(InvalidTenantStateException.class);
+
+        when(tenantValidationService.isTenantActive(tenantId)).thenReturn(true);
+        final RefreshToken expiredToken = RefreshToken.builder()
+                .id(UUID.randomUUID())
+                .jti(jti)
+                .userId(userId)
+                .expiresAt(Instant.now().minusSeconds(30))
+                .revoked(false)
+                .build();
+        when(refreshTokenRepository.findByJtiForUpdate(jti)).thenReturn(Optional.of(expiredToken));
+
+        assertThatThrownBy(() -> authService.refresh(refreshJwt))
+                .isInstanceOf(TokenExpiredDomainException.class);
+        assertThat(expiredToken.isRevoked()).isTrue();
     }
 
     @Test
@@ -326,8 +378,7 @@ class AuthServiceImplTest {
                 .build();
         when(refreshTokenRepository.findByJtiForUpdate(reusedJti)).thenReturn(Optional.of(alreadyRevoked));
 
-        assertThatThrownBy(() -> authService.refresh(
-                reusedJwt, new MockHttpServletRequest(), new MockHttpServletResponse()))
+        assertThatThrownBy(() -> authService.refresh(reusedJwt))
                 .isInstanceOf(TokenReuseDetectedException.class);
 
         verify(refreshTokenRepository).revokeAllForUser(userId);
@@ -335,5 +386,42 @@ class AuthServiceImplTest {
                 eq("auth:revoked:user:" + tenantId + ":" + userId),
                 any(String.class),
                 eq(Duration.ofSeconds(jwtProperties.accessTokenTtlSeconds())));
+    }
+
+    @Test
+    void sameSecondTokenIssuedAfterRevocationIsNotRejected() throws Exception {
+        final UserDetail userDetail = UserDetail.from(
+                UserCredentialView.builder()
+                        .id(userId)
+                        .username("alice")
+                        .email("alice@acme.com")
+                        .passwordHash("encoded")
+                        .enabled(true)
+                        .deleted(false)
+                        .roles(Set.of(RoleName.USER))
+                        .permissions(Set.of(PermissionName.USER_READ))
+                        .build(),
+                tenantId,
+                "tenant_acme"
+        );
+
+        final AtomicReference<String> storedCutoff = new AtomicReference<>();
+        doAnswer(inv -> {
+            storedCutoff.set(inv.getArgument(1));
+            return null;
+        }).when(valueOps).set(eq("auth:revoked:user:" + tenantId + ":" + userId), anyString(), any(Duration.class));
+        when(valueOps.get("auth:revoked:user:" + tenantId + ":" + userId))
+                .thenAnswer(_ -> storedCutoff.get());
+
+        final ParsedToken beforeRevocation = jwtTokenService.parseAndValidate(jwtTokenService.issueAccessToken(userDetail));
+        Thread.sleep(5);
+        revocationService.revokeAllUserAccessTokens(tenantId, userId);
+        Thread.sleep(5);
+        final ParsedToken afterRevocation = jwtTokenService.parseAndValidate(jwtTokenService.issueAccessToken(userDetail));
+
+        assertThat(revocationService.isAccessTokenRevoked(
+                beforeRevocation.jti(), tenantId, userId, beforeRevocation.issuedAt())).isTrue();
+        assertThat(revocationService.isAccessTokenRevoked(
+                afterRevocation.jti(), tenantId, userId, afterRevocation.issuedAt())).isFalse();
     }
 }

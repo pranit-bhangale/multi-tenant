@@ -1,6 +1,7 @@
 package com.pranit.tenant.tenancy.application.service.impl;
 
 import com.pranit.tenant.tenancy.internal.domain.entity.Tenant;
+import com.pranit.tenant.tenancy.internal.domain.entity.TenantStatus;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -16,16 +17,18 @@ public final class TenantSpecification {
     private TenantSpecification() {
     }
 
-    /**
-     * Filters active/non-deleted tenants optionally matching company name, code, or email.
-     *
-     * @param keyword optional search string
-     * @return JPA {@link Specification}
-     */
     public static Specification<Tenant> searchKeyword(final String keyword) {
-        return (root, query, cb) -> {
+        return search(keyword, null);
+    }
+
+    /**
+     * Filters non-deleted tenants optionally matching status and company name, code, or email.
+     */
+    public static Specification<Tenant> search(final String keyword, final TenantStatus status) {
+        return (root, _, cb) -> {
             final List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.isFalse(root.get("deleted")));
+            if (status != null) predicates.add(cb.equal(root.get("status"), status));
             if (keyword != null && !keyword.isBlank()) {
                 final String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
                 predicates.add(cb.or(

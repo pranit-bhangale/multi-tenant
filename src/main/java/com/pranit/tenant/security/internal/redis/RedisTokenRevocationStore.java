@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /**
  * Redis-backed {@link TokenRevocationService} ensuring logged-out access tokens and
- * compromised user sessions (both platform and tenant-scoped) are rejected immediately.
+ * compromised or mutated user sessions (both platform and tenant-scoped) are rejected immediately.
  */
 @Slf4j
 @Service
@@ -55,8 +55,13 @@ public final class RedisTokenRevocationStore implements TokenRevocationService {
             final String cutoffRaw = redisTemplate.opsForValue()
                     .get(USER_CUTOFF_PREFIX + resolveScope(tenantId) + ":" + userId);
             if (cutoffRaw != null && !cutoffRaw.isBlank()) {
-                final long cutoffMillis = Long.parseLong(cutoffRaw);
-                return issuedAt.toEpochMilli() <= cutoffMillis;
+                try {
+                    final long cutoffMillis = Long.parseLong(cutoffRaw.trim());
+                    return issuedAt.toEpochMilli() <= cutoffMillis;
+                } catch (final NumberFormatException ex) {
+                    log.warn("Invalid cutoff timestamp '{}' for userId={}; failing closed.", cutoffRaw, userId);
+                    return true;
+                }
             }
         }
         return false;

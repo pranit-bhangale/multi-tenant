@@ -38,22 +38,12 @@ services:
     networks:
       - tenant-network
 
-  mailpit:
-    image: axllent/mailpit:latest
-    container_name: multi-tenant-mailpit
-    restart: unless-stopped
-    ports:
-      - "${MAIL_PORT:-1025}:1025"
-      - "8025:8025"
-    networks:
-      - tenant-network
-
   grafana-lgtm:
     image: grafana/otel-lgtm:latest
     container_name: multi-tenant-otel
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "3001:3000"
       - "4317:4317"
       - "4318:4318"
     networks:

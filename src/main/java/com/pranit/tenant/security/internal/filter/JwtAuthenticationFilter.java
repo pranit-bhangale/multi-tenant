@@ -1,6 +1,10 @@
 package com.pranit.tenant.security.internal.filter;
 
-import com.pranit.tenant.security.api.*;
+import com.pranit.tenant.security.api.JwtTokenService;
+import com.pranit.tenant.security.api.ParsedToken;
+import com.pranit.tenant.security.api.TokenCookieService;
+import com.pranit.tenant.security.api.TokenRevocationService;
+import com.pranit.tenant.security.api.UserDetail;
 import com.pranit.tenant.shared.api.exception.InvalidTenantStateException;
 import com.pranit.tenant.shared.api.exception.UnauthorizedAccessException;
 import com.pranit.tenant.tenancy.api.TenantContext;
@@ -23,20 +27,29 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
- * Validates RS256 access tokens, verifies Redis revocation status, initializes
- * {@link TenantContext} if not already resolved via request headers, and binds
- * {@link UserDetail} as the Spring Security authentication principal.
+ * Validates RS256 access tokens, verifies Redis revocation status, enforces strict tenant
+ * binding between request headers and JWT claims, initializes {@link TenantContext} when absent,
+ * and binds {@link UserDetail} as the Spring Security authentication principal.
  */
 @Slf4j
 @Component
 public final class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final List<String> PUBLIC_PATHS = List.of(
-            "/api/v1/auth/login", "/api/v1/auth/register",
-            "/api/v1/auth/refresh", "/api/v1/tenants/register",
-            "/swagger-ui/**", "/v3/api-docs/**", "/actuator/**"
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/auth/refresh",
+            "/api/auth/logout",
+            "/api/tenants/register",
+            "/api/tenants/*/events",
+            "/swagger-ui/**",
+            "/v3/api-docs/**",
+            "/actuator/health",
+            "/actuator/info"
     );
 
     private final TokenCookieService tokenCookieService;
@@ -65,8 +78,8 @@ public final class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(final @NonNull HttpServletRequest request) {
-        final String uri = request.getRequestURI();
-        return PUBLIC_PATHS.stream().anyMatch(pattern -> pathMatcher.match(pattern, uri));
+        final String path = resolveRequestPath(request);
+        return PUBLIC_PATHS.stream().anyMatch(pattern -> pathMatcher.match(pattern, path));
     }
 
     @Override
@@ -75,6 +88,7 @@ public final class JwtAuthenticationFilter extends OncePerRequestFilter {
             final @NonNull HttpServletResponse response,
             final @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
+        final TenantContext.Snapshot previousContext = TenantContext.capture();
         try {
             final String token = tokenCookieService.resolveAccessToken(request).orElse(null);
             if (token == null) {
@@ -97,14 +111,18 @@ public final class JwtAuthenticationFilter extends OncePerRequestFilter {
                         "Tenant is not active. Platform admin activation is required.");
             }
 
-            String schema = parsed.schemaName();
-            if (schema == null || schema.isBlank()) {
-                schema = parsed.tenantId() == null
-                        ? TenantContext.PLATFORM_SCHEMA
-                        : tenantSchemaResolver.resolveTenantSchema(parsed.tenantId());
+            final UUID boundTenantId = TenantContext.getCurrentTenant();
+            if (boundTenantId != null && !Objects.equals(boundTenantId, parsed.tenantId())) {
+                throw new UnauthorizedAccessException(
+                        "Authenticated token tenant does not match the requested tenant context.");
             }
 
-            if (TenantContext.getCurrentTenant() == null) {
+            String schema = parsed.schemaName();
+            if (schema == null || schema.isBlank()) {
+                schema = parsed.tenantId() == null ? TenantContext.PLATFORM_SCHEMA : tenantSchemaResolver.resolveTenantSchema(parsed.tenantId());
+            }
+
+            if (boundTenantId == null) {
                 TenantContext.setCurrentTenant(parsed.tenantId());
                 TenantContext.setCurrentSchema(schema);
             }
@@ -122,6 +140,12 @@ public final class JwtAuthenticationFilter extends OncePerRequestFilter {
             exceptionResolver.resolveException(request, response, null, ex);
         } finally {
             SecurityContextHolder.clearContext();
+            TenantContext.restore(previousContext);
         }
+    }
+
+    private String resolveRequestPath(final HttpServletRequest request) {
+        final String servletPath = request.getServletPath();
+        return (servletPath != null && !servletPath.isBlank()) ? servletPath : request.getRequestURI();
     }
 }

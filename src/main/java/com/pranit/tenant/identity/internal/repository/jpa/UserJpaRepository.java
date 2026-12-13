@@ -45,6 +45,19 @@ public interface UserJpaRepository extends JpaRepository<User, UUID> {
             """)
     Page<UUID> findUserIds(@Param("includeDeleted") boolean includeDeleted, Pageable pageable);
 
+    @Query("""
+            SELECT u.id
+            FROM User u
+            WHERE (:includeDeleted = TRUE OR u.deleted = FALSE)
+              AND (LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            """)
+    Page<UUID> findUserIdsByKeyword(
+            @Param("includeDeleted") boolean includeDeleted,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
     @EntityGraph(attributePaths = {"roles", "roles.permissions"})
     List<User> findDistinctWithRolesAndPermissionsByIdIn(Collection<UUID> ids);
 }

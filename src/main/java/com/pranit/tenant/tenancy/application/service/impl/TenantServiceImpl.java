@@ -1,10 +1,14 @@
 package com.pranit.tenant.tenancy.application.service.impl;
 
+import com.pranit.tenant.notification.api.EmailPurpose;
+import com.pranit.tenant.notification.api.EmailRouter;
+import com.pranit.tenant.notification.api.TenantWelcomeEvent;
 import com.pranit.tenant.shared.api.dto.PageResponse;
 import com.pranit.tenant.shared.api.event.TenantProvisioningEvent;
 import com.pranit.tenant.shared.api.exception.DuplicateTenantException;
 import com.pranit.tenant.shared.api.exception.InvalidTenantStateException;
 import com.pranit.tenant.shared.api.exception.TenantNotFoundException;
+import com.pranit.tenant.shared.infrastructure.transaction.AfterCommitRunner;
 import com.pranit.tenant.tenancy.api.TenantContext;
 import com.pranit.tenant.tenancy.api.TenantValidationService;
 import com.pranit.tenant.tenancy.application.dto.TenantRegisterRequest;
@@ -26,8 +30,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Locale;
 import java.util.Map;
@@ -37,8 +39,9 @@ import java.util.UUID;
 /**
  * Default implementation of {@link TenantService} and {@link TenantValidationService}.
  *
- * <p>Operates against the {@code platform.tenants} registry and triggers asynchronous schema
- * provisioning only after transaction commit via {@link TransactionSynchronization}.</p>
+ * <p>Operates against the {@code platform.tenants} registry, enforces {@link TenantStatus}
+ * state transitions, and executes provisioning/events/cache/welcome-mail side effects
+ * strictly after transaction commit via {@link AfterCommitRunner}.</p>
  */
 @Slf4j
 @Service
@@ -56,6 +59,7 @@ public class TenantServiceImpl implements TenantService, TenantValidationService
     private final TenantProvisioningService tenantProvisioningService;
     private final ApplicationEventPublisher eventPublisher;
     private final TenantStatusCache tenantStatusCache;
+    private final EmailRouter emailRouter;
 
     @Override
     @Transactional
@@ -76,11 +80,12 @@ public class TenantServiceImpl implements TenantService, TenantValidationService
 
         final String encodedPassword = passwordEncoder.encode(request.adminPassword());
         final Tenant saved = tenantRepository.save(tenantMapper.toEntity(request, encodedPassword));
-        publishAfterCommit(TenantProvisioningEvent.Pending.builder()
-                .tenantId(saved.getId())
-                .schemaName(saved.getSchemaName())
-                .message("Tenant registered in PENDING state awaiting platform admin approval")
-                .build());
+        AfterCommitRunner.runAfterCommit(() -> eventPublisher.publishEvent(
+                TenantProvisioningEvent.Pending.builder()
+                        .tenantId(saved.getId())
+                        .schemaName(saved.getSchemaName())
+                        .message("Tenant registered in PENDING state awaiting platform admin approval")
+                        .build()));
 
         log.info("Registered tenant in PENDING state: tenantId={}, companyCode={}",
                 saved.getId(), saved.getCompanyCode());
@@ -98,17 +103,7 @@ public class TenantServiceImpl implements TenantService, TenantValidationService
                     Map.of("tenantId", tenantId, "currentStatus", existing.getStatus()));
         }
 
-        // Dispatch async provisioning only after the PROVISIONING status commits
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    tenantProvisioningService.provisionTenant(tenantId);
-                }
-            });
-        } else {
-            tenantProvisioningService.provisionTenant(tenantId);
-        }
+        AfterCommitRunner.runAfterCommit(() -> tenantProvisioningService.provisionTenant(tenantId));
 
         final Tenant updatedTenant = findActiveTenant(tenantId);
         log.info("Tenant transitioned to PROVISIONING: tenantId={}", tenantId);
@@ -119,61 +114,57 @@ public class TenantServiceImpl implements TenantService, TenantValidationService
     @Transactional
     public TenantResponse activateTenant(final UUID tenantId) {
         final Tenant tenant = findActiveTenant(tenantId);
-        if (tenant.getStatus() != TenantStatus.APPROVED
-                && tenant.getStatus() != TenantStatus.SUSPENDED
-                && tenant.getStatus() != TenantStatus.INACTIVE) {
-            throw new InvalidTenantStateException(
-                    "Tenant can only be activated from APPROVED, SUSPENDED, or INACTIVE.",
-                    Map.of("tenantId", tenantId, "currentStatus", tenant.getStatus()));
-        }
-        tenant.setStatus(TenantStatus.ACTIVE);
+        final boolean firstActivation = tenant.getStatus() == TenantStatus.APPROVED;
+        tenant.transitionTo(TenantStatus.ACTIVE);
         final Tenant activated = tenantRepository.save(tenant);
-        tenantStatusCache.putActive(activated.getId(), true);
-        publishAfterCommit(TenantProvisioningEvent.Activated.builder()
-                .tenantId(activated.getId())
-                .schemaName(activated.getSchemaName())
-                .message("Tenant manually activated by platform admin and ready for resource access")
-                .build());
+
+        AfterCommitRunner.runAfterCommit(() -> {
+            tenantStatusCache.putActive(activated.getId(), true);
+            eventPublisher.publishEvent(TenantProvisioningEvent.Activated.builder()
+                    .tenantId(activated.getId())
+                    .schemaName(activated.getSchemaName())
+                    .message("Tenant manually activated by platform admin and ready for resource access")
+                    .build());
+            if (firstActivation) {
+                emailRouter.send(TenantWelcomeEvent.builder()
+                        .email(activated.getAdminEmail())
+                        .companyName(activated.getCompanyName())
+                        .companyCode(activated.getCompanyCode())
+                        .adminUsername(activated.getAdminUsername())
+                        .loginLink(emailRouter.buildLoginLink(activated.getCompanyCode()))
+                        .registrationLink(emailRouter.buildRegistrationLink(activated.getCompanyCode()))
+                        .build(), EmailPurpose.TENANT_WELCOME);
+            }
+        });
         return tenantMapper.toResponse(activated);
     }
 
     @Override
     @Transactional
     public TenantResponse deactivateTenant(final UUID tenantId) {
-        final Tenant tenant = findActiveTenant(tenantId);
-        if (tenant.getStatus() != TenantStatus.ACTIVE) {
-            throw new InvalidTenantStateException(
-                    "Only ACTIVE tenants can be deactivated.",
-                    Map.of("tenantId", tenantId, "currentStatus", tenant.getStatus()));
-        }
-        tenant.setStatus(TenantStatus.INACTIVE);
-        tenantStatusCache.putActive(tenantId, false);
-        return tenantMapper.toResponse(tenantRepository.save(tenant));
+        return transitionNonOperational(tenantId, TenantStatus.INACTIVE);
     }
 
     @Override
     @Transactional
     public TenantResponse suspendTenant(final UUID tenantId) {
-        final Tenant tenant = findActiveTenant(tenantId);
-        if (tenant.getStatus() != TenantStatus.ACTIVE && tenant.getStatus() != TenantStatus.INACTIVE) {
-            throw new InvalidTenantStateException(
-                    "Only ACTIVE or INACTIVE tenants can be suspended.",
-                    Map.of("tenantId", tenantId, "currentStatus", tenant.getStatus()));
-        }
-        tenant.setStatus(TenantStatus.SUSPENDED);
-        tenantStatusCache.putActive(tenantId, false);
-        return tenantMapper.toResponse(tenantRepository.save(tenant));
+        return transitionNonOperational(tenantId, TenantStatus.SUSPENDED);
     }
 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<TenantResponse> findAllTenants(
-            final int page, final int size, final String keyword, final String sortBy, final String sortDirection
+            final int page,
+            final int size,
+            final String keyword,
+            final TenantStatus status,
+            final String sortBy,
+            final String sortDirection
     ) {
         final String safeSortBy = ALLOWED_SORT_FIELDS.contains(sortBy) ? sortBy : "createdAt";
         final Sort.Direction direction = "asc".equalsIgnoreCase(sortDirection) ? Sort.Direction.ASC : Sort.Direction.DESC;
         final Pageable pageable = PageRequest.of(page, size, Sort.by(direction, safeSortBy));
-        final Page<Tenant> results = tenantRepository.findAll(TenantSpecification.searchKeyword(keyword), pageable);
+        final Page<Tenant> results = tenantRepository.findAll(TenantSpecification.search(keyword, status), pageable);
         return PageResponse.from(results, tenantMapper::toResponse);
     }
 
@@ -184,34 +175,30 @@ public class TenantServiceImpl implements TenantService, TenantValidationService
         return tenantMapper.toResponse(findActiveTenant(tenantId));
     }
 
-    private Tenant findActiveTenant(final UUID tenantId) {
-        return tenantRepository.findByIdAndDeletedFalse(tenantId)
-                .orElseThrow(() -> new TenantNotFoundException("Tenant not found: " + tenantId, Map.of("tenantId", tenantId)));
-    }
-
-    private void publishAfterCommit(final TenantProvisioningEvent event) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    eventPublisher.publishEvent(event);
-                }
-            });
-        } else {
-            eventPublisher.publishEvent(event);
-        }
-    }
-
     @Override
     @Transactional(readOnly = true)
     public boolean isTenantActive(final UUID tenantId) {
         return tenantStatusCache.getCachedActive(tenantId)
                 .orElseGet(() -> {
                     final boolean active = tenantRepository.findByIdAndDeletedFalse(tenantId)
-                            .map(t -> t.getStatus() == TenantStatus.ACTIVE)
+                            .map(t -> t.getStatus().isOperational())
                             .orElse(false);
                     tenantStatusCache.putActive(tenantId, active);
                     return active;
                 });
+    }
+
+    private TenantResponse transitionNonOperational(final UUID tenantId, final TenantStatus target) {
+        final Tenant tenant = findActiveTenant(tenantId);
+        tenant.transitionTo(target);
+        final Tenant saved = tenantRepository.save(tenant);
+        AfterCommitRunner.runAfterCommit(() -> tenantStatusCache.putActive(tenantId, false));
+        return tenantMapper.toResponse(saved);
+    }
+
+    private Tenant findActiveTenant(final UUID tenantId) {
+        return tenantRepository.findByIdAndDeletedFalse(tenantId)
+                .orElseThrow(() -> new TenantNotFoundException(
+                        "Tenant not found: " + tenantId, Map.of("tenantId", tenantId)));
     }
 }

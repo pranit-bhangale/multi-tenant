@@ -38,6 +38,7 @@ public final class ProblemDetailFactory {
             case UnauthorizedAccessException e -> "unauthorized-access";
             case TokenExpiredDomainException e -> "token-expired";
             case TokenReuseDetectedException e -> "token-reuse-detected";
+            case RateLimitExceededException e -> "rate-limit-exceeded";
         };
 
         final var errorCode = exception.getErrorCode();

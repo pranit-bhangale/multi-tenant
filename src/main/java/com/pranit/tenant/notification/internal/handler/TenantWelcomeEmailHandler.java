@@ -41,7 +41,7 @@ public final class TenantWelcomeEmailHandler implements EmailHandler<TenantWelco
 
         templateSender.sendTemplate(
                 event.email(),
-                "Your tenant workspace is approved & ready!",
+                "Your tenant workspace is activated & ready!",
                 TEMPLATE,
                 Map.of(
                         "companyName", event.companyName(),

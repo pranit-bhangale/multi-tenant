@@ -29,9 +29,7 @@ public final class PlatformAdminSeeder implements CommandLineRunner {
         }
         TenantContext.runWithTenant(null, TenantContext.PLATFORM_SCHEMA, () ->
                 userAuthGateway.ensurePlatformAdminExists(
-                        properties.username(),
-                        properties.email(),
-                        properties.password()
+                        properties.username(), properties.email(), properties.password()
                 ));
     }
 }

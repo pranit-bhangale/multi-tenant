@@ -20,6 +20,7 @@ public record ParsedToken(
         UUID tenantId,
         String schemaName,
         String username,
+        String email,
         String tokenType,
         Instant issuedAt,
         Instant expiresAt,

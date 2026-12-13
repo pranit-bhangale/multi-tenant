@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.datasource.AbstractDataSource;
 
 import javax.sql.DataSource;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -86,7 +87,11 @@ public final class TenantAwareDataSource extends AbstractDataSource {
                         physical.close();
                         return null;
                     }
-                    return method.invoke(physical, args);
+                    try {
+                        return method.invoke(physical, args);
+                    } catch (final InvocationTargetException ex) {
+                        throw ex.getTargetException();
+                    }
                 }
         );
     }

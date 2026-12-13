@@ -43,7 +43,6 @@ public final class TenantMapper {
      */
     public TenantResponse toResponse(final Tenant tenant) {
         final boolean active = tenant.getStatus() == TenantStatus.ACTIVE;
-
         return TenantResponse.builder()
                 .tenantId(tenant.getId())
                 .companyName(tenant.getCompanyName())

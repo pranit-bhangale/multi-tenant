@@ -30,7 +30,8 @@ public final class TenantApprovedEventListener {
      */
     @EventListener
     public void onTenantApproved(final TenantApprovedEvent event) {
-        log.info("Migrating initial admin '{}' into schema '{}' for tenant {}", event.adminUsername(), event.schemaName(), event.tenantId());
+        log.info("Migrating initial admin '{}' into schema '{}' for tenant {}",
+                event.adminUsername(), event.schemaName(), event.tenantId());
         TenantContext.runWithTenant(event.tenantId(), event.schemaName(), () -> {
             roleService.ensureDefaultRolesAndPermissions();
             userService.createInitialTenantAdmin(event.adminUsername(), event.adminEmail(), event.adminPassword());

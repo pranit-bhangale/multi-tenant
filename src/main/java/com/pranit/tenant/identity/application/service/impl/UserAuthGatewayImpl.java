@@ -1,10 +1,13 @@
 package com.pranit.tenant.identity.application.service.impl;
 
-import com.pranit.tenant.identity.api.*;
+import com.pranit.tenant.identity.api.RoleName;
+import com.pranit.tenant.identity.api.UserAuthGateway;
+import com.pranit.tenant.identity.api.UserCredentialView;
+import com.pranit.tenant.identity.api.UserSummary;
 import com.pranit.tenant.identity.application.dto.CreateUserRequest;
 import com.pranit.tenant.identity.application.dto.UserResponse;
+import com.pranit.tenant.identity.application.mapper.UserMapper;
 import com.pranit.tenant.identity.application.service.UserService;
-import com.pranit.tenant.identity.internal.domain.entity.Permission;
 import com.pranit.tenant.identity.internal.domain.entity.Role;
 import com.pranit.tenant.identity.internal.domain.entity.User;
 import com.pranit.tenant.identity.internal.repository.jpa.RoleJpaRepository;
@@ -18,7 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * {@link UserAuthGateway} implementation bridging {@code security}/{@code auth} and {@code identity}
@@ -32,6 +34,7 @@ public class UserAuthGatewayImpl implements UserAuthGateway {
     private final UserJpaRepository userRepository;
     private final RoleJpaRepository roleRepository;
     private final UserService userService;
+    private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
 
     @Override
@@ -39,7 +42,7 @@ public class UserAuthGatewayImpl implements UserAuthGateway {
     public Optional<UserCredentialView> findForAuthenticationByUsername(final String username) {
         ensureSchemaBound();
         return userRepository.findWithRolesAndPermissionsByUsernameIgnoreCaseAndDeletedFalse(username.trim())
-                .map(this::toCredentialView);
+                .map(userMapper::toCredentialView);
     }
 
     @Override
@@ -47,7 +50,7 @@ public class UserAuthGatewayImpl implements UserAuthGateway {
     public Optional<UserCredentialView> findForAuthenticationById(final UUID userId) {
         ensureSchemaBound();
         return userRepository.findWithRolesAndPermissionsByIdAndDeletedFalse(userId)
-                .map(this::toCredentialView);
+                .map(userMapper::toCredentialView);
     }
 
     @Override
@@ -96,27 +99,5 @@ public class UserAuthGatewayImpl implements UserAuthGateway {
     private void ensureSchemaBound() {
         final String schema = TenantContext.getCurrentSchema();
         if (schema == null || schema.isBlank()) TenantContext.setCurrentSchema(TenantContext.PLATFORM_SCHEMA);
-    }
-
-    private UserCredentialView toCredentialView(final User user) {
-        final Set<RoleName> roles = user.getRoles()
-                .stream()
-                .map(Role::getName)
-                .collect(Collectors.toCollection(() -> EnumSet.noneOf(RoleName.class)));
-        final Set<PermissionName> permissions = user.getRoles()
-                .stream()
-                .flatMap(r -> r.getPermissions().stream())
-                .map(Permission::getName)
-                .collect(Collectors.toCollection(() -> EnumSet.noneOf(PermissionName.class)));
-        return UserCredentialView.builder()
-                .id(user.getId())
-                .username(user.getUsername())
-                .email(user.getEmail())
-                .passwordHash(user.getPassword())
-                .enabled(user.isEnabled())
-                .deleted(user.isDeleted())
-                .roles(roles)
-                .permissions(permissions)
-                .build();
     }
 }

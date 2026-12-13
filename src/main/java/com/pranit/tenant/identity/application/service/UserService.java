@@ -31,7 +31,7 @@ public interface UserService {
     /**
      * Returns paginated tenant users (N+1 free via two-step ID + EntityGraph hydration).
      */
-    PageResponse<UserResponse> listUsers(int page, int size, boolean includeDeleted);
+    PageResponse<UserResponse> listUsers(int page, int size, boolean includeDeleted, String keyword);
 
     /**
      * Replaces the roles assigned to a tenant user.

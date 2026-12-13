@@ -1,7 +1,10 @@
 package com.pranit.tenant;
 
+import com.pranit.tenant.notification.api.EmailPurpose;
 import com.pranit.tenant.notification.api.EmailRouter;
+import com.pranit.tenant.notification.api.TenantWelcomeEvent;
 import com.pranit.tenant.shared.api.event.TenantProvisioningEvent;
+import com.pranit.tenant.shared.api.exception.InvalidDomainRequestException;
 import com.pranit.tenant.shared.api.exception.InvalidTenantStateException;
 import com.pranit.tenant.tenancy.api.TenantContext;
 import com.pranit.tenant.tenancy.api.TenantSchemaResolver;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -39,6 +43,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,7 +53,7 @@ import static org.mockito.Mockito.when;
  *   <li>Registration starts in {@code PENDING}, emits {@code PENDING} SSE event, with no active links.</li>
  *   <li>Even in {@code APPROVED}, tenant resource access via {@link TenantResolutionFilter} is blocked.</li>
  *   <li>Only after manual {@code activateTenant}, status becomes {@code ACTIVE}, {@code ACTIVE} SSE event
- *       is emitted, links are exposed, and workspace requests are allowed.</li>
+ *       is emitted, links are exposed, {@code TENANT_WELCOME} email is sent, and workspace requests are allowed.</li>
  * </ol>
  */
 class TenantLifecycleAndSseTest {
@@ -59,7 +64,7 @@ class TenantLifecycleAndSseTest {
     }
 
     @Test
-    void emitsPendingThenActiveEventsAndHidesLinksUntilManuallyActivated() {
+    void emitsPendingThenActiveEventsHidesLinksUntilActivatedAndSendsWelcomeOnActivation() {
         final TenantRepository repo = mock(TenantRepository.class);
         final EmailRouter emailRouter = mock(EmailRouter.class);
         final TenantProvisioningService provisioningService = mock(TenantProvisioningService.class);
@@ -91,10 +96,10 @@ class TenantLifecycleAndSseTest {
                 new BCryptPasswordEncoder(),
                 provisioningService,
                 publisher,
-                new TenantStatusCache(Optional.empty())
+                new TenantStatusCache((StringRedisTemplate) null),
+                emailRouter
         );
 
-        // 1. Register -> starts PENDING, emits PENDING event, links hidden
         final TenantResponse registered = service.registerTenant(TenantRegisterRequest.builder()
                 .companyName("Acme Corp")
                 .companyCode("acme")
@@ -110,7 +115,6 @@ class TenantLifecycleAndSseTest {
         assertThat(emittedEvents).singleElement()
                 .isInstanceOf(TenantProvisioningEvent.Pending.class);
 
-        // 2. Even when APPROVED (post-provisioning), links remain hidden until manual activation
         final Tenant approvedEntity = Tenant.builder()
                 .id(tenantId)
                 .companyName("Acme Corp")
@@ -124,7 +128,6 @@ class TenantLifecycleAndSseTest {
                 .build();
         assertThat(new TenantMapper(emailRouter).toResponse(approvedEntity).loginLink()).isNull();
 
-        // 3. Manual activation -> transitions to ACTIVE, emits ACTIVE event, exposes links
         when(repo.findByIdAndDeletedFalse(tenantId)).thenReturn(Optional.of(approvedEntity));
         final TenantResponse activated = service.activateTenant(tenantId);
 
@@ -133,6 +136,13 @@ class TenantLifecycleAndSseTest {
         assertThat(activated.registrationLink()).isEqualTo("http://localhost:3000/register?companyCode=acme");
         assertThat(emittedEvents.getLast()).isInstanceOf(TenantProvisioningEvent.Activated.class);
         assertThat(emittedEvents.getLast().stage()).isEqualTo("ACTIVE");
+
+        verify(emailRouter, times(1)).send(any(TenantWelcomeEvent.class), eq(EmailPurpose.TENANT_WELCOME));
+
+        // Deactivate and re-activate -> should NOT re-send initial TENANT_WELCOME email
+        service.deactivateTenant(tenantId);
+        service.activateTenant(tenantId);
+        verify(emailRouter, times(1)).send(any(TenantWelcomeEvent.class), eq(EmailPurpose.TENANT_WELCOME));
     }
 
     @Test
@@ -146,7 +156,7 @@ class TenantLifecycleAndSseTest {
                 .thenReturn(new ResolvedTenant(tenantId, "acme", "tenant_acme", "APPROVED", false));
 
         final TenantResolutionFilter filter = new TenantResolutionFilter(resolver, exceptionResolver);
-        final MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/users");
+        final MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/users");
         req.addHeader(TenantResolutionFilter.HEADER_TENANT_ID, tenantId.toString());
         final MockHttpServletResponse res = new MockHttpServletResponse();
 
@@ -161,6 +171,33 @@ class TenantLifecycleAndSseTest {
     }
 
     @Test
+    void filterRejectsConflictingTenantHeaders() throws Exception {
+        final TenantSchemaResolver resolver = mock(TenantSchemaResolver.class);
+        final HandlerExceptionResolver exceptionResolver = mock(HandlerExceptionResolver.class);
+        final FilterChain filterChain = mock(FilterChain.class);
+        final UUID tenantA = UUID.randomUUID();
+        final UUID tenantB = UUID.randomUUID();
+
+        when(resolver.resolveByTenantId(tenantA))
+                .thenReturn(new ResolvedTenant(tenantA, "acme", "tenant_acme", "ACTIVE", true));
+        when(resolver.resolveByCompanyCode("beta"))
+                .thenReturn(new ResolvedTenant(tenantB, "beta", "tenant_beta", "ACTIVE", true));
+
+        final TenantResolutionFilter filter = new TenantResolutionFilter(resolver, exceptionResolver);
+        final MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/users");
+        req.addHeader(TenantResolutionFilter.HEADER_TENANT_ID, tenantA.toString());
+        req.addHeader(TenantResolutionFilter.HEADER_COMPANY_CODE, "beta");
+        final MockHttpServletResponse res = new MockHttpServletResponse();
+
+        filter.doFilter(req, res, filterChain);
+
+        verify(filterChain, never()).doFilter(any(), any());
+        final ArgumentCaptor<Exception> exCaptor = ArgumentCaptor.forClass(Exception.class);
+        verify(exceptionResolver).resolveException(eq(req), eq(res), isNull(), exCaptor.capture());
+        assertThat(exCaptor.getValue()).isInstanceOf(InvalidDomainRequestException.class);
+    }
+
+    @Test
     void sseSubscribeEmitsInitialPendingSnapshotAndReceivesApprovedAndActiveEvents() {
         final TenantSchemaResolver resolver = mock(TenantSchemaResolver.class);
         final UUID tenantId = UUID.randomUUID();
@@ -171,13 +208,12 @@ class TenantLifecycleAndSseTest {
         final var emitter = sseService.subscribe(tenantId);
         assertThat(emitter).isNotNull();
 
-        // Dispatch APPROVED (keeps stream open) and then ACTIVE (completes stream cleanly)
-        sseService.onProvisioningEvent(TenantProvisioningEvent.Completed.builder()
+        sseService.dispatchEvent(TenantProvisioningEvent.Completed.builder()
                 .tenantId(tenantId)
                 .schemaName("tenant_acme")
                 .message("Approved")
                 .build());
-        sseService.onProvisioningEvent(TenantProvisioningEvent.Activated.builder()
+        sseService.dispatchEvent(TenantProvisioningEvent.Activated.builder()
                 .tenantId(tenantId)
                 .schemaName("tenant_acme")
                 .message("Active")

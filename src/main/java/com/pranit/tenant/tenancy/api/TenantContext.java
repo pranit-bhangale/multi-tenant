@@ -10,8 +10,8 @@ import java.util.function.Supplier;
  * Thread-scoped holder for the active tenant identifier and PostgreSQL schema name.
  *
  * <p>Populated at request ingress by {@code TenantResolutionFilter} or around asynchronous
- * event/provisioning execution, and always cleared in a {@code finally} block to prevent
- * cross-tenant context leakage across pooled threads.</p>
+ * event/provisioning execution, and always cleared or restored in a {@code finally} block to
+ * prevent cross-tenant context leakage across pooled threads.</p>
  */
 public final class TenantContext {
 
@@ -90,6 +90,45 @@ public final class TenantContext {
     }
 
     /**
+     * Captures the current thread's tenant context as an immutable {@link Snapshot}.
+     *
+     * @return snapshot of current tenant ID and schema name (fields may be {@code null})
+     */
+    public static Snapshot capture() {
+        return new Snapshot(CURRENT_TENANT.get(), CURRENT_SCHEMA.get());
+    }
+
+    /**
+     * Restores both tenant ID and schema bindings from a previously captured {@link Snapshot}.
+     *
+     * @param snapshot snapshot to restore (nullable, which clears the context)
+     */
+    public static void restore(final Snapshot snapshot) {
+        if (snapshot == null) {
+            clear();
+        } else {
+            setCurrentTenant(snapshot.tenantId());
+            setCurrentSchema(snapshot.schemaName());
+        }
+    }
+
+    /**
+     * Wraps a {@link Runnable} so it executes with the calling thread's current {@link TenantContext}
+     * and restores the worker thread's previous context in {@code finally}.
+     *
+     * @param action task to decorate
+     * @return context-propagating {@link Runnable}
+     */
+    public static Runnable wrapWithCurrentContext(final Runnable action) {
+        Objects.requireNonNull(action, "action must not be null");
+        final Snapshot captured = capture();
+        return () -> callWithTenant(captured.tenantId(), captured.schemaName(), () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    /**
      * Executes a {@link Runnable} within the given tenant and schema context, restoring the
      * previous thread-local state upon completion.
      *
@@ -116,15 +155,13 @@ public final class TenantContext {
      */
     public static <T> T callWithTenant(final UUID tenantId, final String schemaName, final Supplier<T> action) {
         Objects.requireNonNull(action, "action must not be null");
-        final UUID previousTenant = CURRENT_TENANT.get();
-        final String previousSchema = CURRENT_SCHEMA.get();
+        final Snapshot previous = capture();
         try {
             setCurrentTenant(tenantId);
             setCurrentSchema(schemaName);
             return action.get();
         } finally {
-            setCurrentTenant(previousTenant);
-            setCurrentSchema(previousSchema);
+            restore(previous);
         }
     }
 
@@ -134,5 +171,18 @@ public final class TenantContext {
     public static void clear() {
         CURRENT_TENANT.remove();
         CURRENT_SCHEMA.remove();
+    }
+
+    /**
+     * Immutable snapshot of {@link TenantContext} values captured for cross-thread propagation.
+     *
+     * @param tenantId   tenant UUID (nullable)
+     * @param schemaName PostgreSQL schema name (nullable)
+     */
+    public record Snapshot(UUID tenantId, String schemaName) {
+
+        public boolean isEmpty() {
+            return tenantId == null && (schemaName == null || schemaName.isBlank());
+        }
     }
 }

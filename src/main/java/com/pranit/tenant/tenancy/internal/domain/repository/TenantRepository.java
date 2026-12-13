@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,7 +24,7 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID>, JpaSpecif
 
     Optional<Tenant> findByIdAndDeletedFalse(UUID id);
 
-    Optional<Tenant> findByCompanyCodeAndDeletedFalse(String companyCode);
+    List<Tenant> findAllByDeletedFalseAndStatusIn(Collection<TenantStatus> statuses);
 
     /**
      * Atomically transitions a tenant's status using an optimistic compare-and-set predicate
@@ -48,4 +50,21 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID>, JpaSpecif
             @Param("expected") TenantStatus expected,
             @Param("target") TenantStatus target
     );
+
+    /**
+     * Atomically transitions a tenant to {@code APPROVED} and scrubs the temporary initial
+     * administrator password hash once migrated into the tenant schema.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Tenant t
+            SET t.status = com.pranit.tenant.tenancy.internal.domain.entity.TenantStatus.APPROVED,
+                t.adminPassword = NULL,
+                t.version = t.version + 1,
+                t.updatedAt = CURRENT_TIMESTAMP
+            WHERE t.id = :tenantId
+              AND t.status = com.pranit.tenant.tenancy.internal.domain.entity.TenantStatus.PROVISIONING
+              AND t.deleted = false
+            """)
+    int markApprovedAndClearAdminPassword(@Param("tenantId") UUID tenantId);
 }

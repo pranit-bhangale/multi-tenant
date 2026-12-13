@@ -3,9 +3,11 @@ package com.pranit.tenant;
 import com.pranit.tenant.security.internal.jwt.RsaKeyProvider;
 import com.pranit.tenant.security.internal.properties.JwtProperties;
 import com.pranit.tenant.shared.api.event.TenantProvisioningEvent;
+import com.pranit.tenant.shared.api.exception.InvalidTenantStateException;
 import com.pranit.tenant.tenancy.api.SchemaNameValidator;
 import com.pranit.tenant.tenancy.application.service.impl.TenantProvisioningTemplate;
 import com.pranit.tenant.tenancy.internal.domain.entity.Tenant;
+import com.pranit.tenant.tenancy.internal.domain.entity.TenantStatus;
 import com.pranit.tenant.tenancy.internal.infrastructure.datasource.TenantAwareDataSource;
 import com.pranit.tenant.tenancy.internal.infrastructure.hibernate.CurrentTenantIdentifierResolverImpl;
 import com.pranit.tenant.tenancy.internal.infrastructure.hibernate.SchemaMultiTenantConnectionProvider;
@@ -30,7 +32,7 @@ import static org.mockito.Mockito.mock;
  * Verifies GoF Design Patterns and production-safety guards:
  * Singleton ({@link SchemaNameValidator}), Abstract Factory ({@link TenantIsolationFactory}),
  * Template Method + Rollback + ReentrantLock ({@link TenantProvisioningTemplate}),
- * and {@code prod} profile fail-fast RSA key enforcement.
+ * Domain State Machine ({@link TenantStatus}), and {@code prod} profile fail-fast RSA key enforcement.
  */
 class ProductionPatternsTest {
 
@@ -54,6 +56,32 @@ class ProductionPatternsTest {
         assertThat(factory.createConnectionProvider(dataSource))
                 .isInstanceOf(SchemaMultiTenantConnectionProvider.class);
         assertThat(factory.createJooqCustomizer(dataSource)).isNotNull();
+    }
+
+    @Test
+    void tenantStateMachineEnforcesValidLifecycleTransitions() {
+        final Tenant tenant = Tenant.builder()
+                .id(UUID.randomUUID())
+                .companyName("Acme")
+                .companyCode("acme")
+                .schemaName("tenant_acme")
+                .status(TenantStatus.PENDING)
+                .build();
+
+        assertThatThrownBy(() -> tenant.transitionTo(TenantStatus.ACTIVE))
+                .isInstanceOf(InvalidTenantStateException.class);
+
+        tenant.transitionTo(TenantStatus.PROVISIONING);
+        tenant.transitionTo(TenantStatus.APPROVED);
+        tenant.transitionTo(TenantStatus.ACTIVE);
+        assertThat(tenant.getStatus().isOperational()).isTrue();
+
+        tenant.transitionTo(TenantStatus.INACTIVE);
+        assertThat(tenant.getStatus().isOperational()).isFalse();
+        tenant.transitionTo(TenantStatus.ACTIVE);
+        tenant.transitionTo(TenantStatus.SUSPENDED);
+        tenant.transitionTo(TenantStatus.ACTIVE);
+        assertThat(tenant.getStatus()).isEqualTo(TenantStatus.ACTIVE);
     }
 
     @Test

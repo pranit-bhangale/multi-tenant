@@ -9,12 +9,20 @@ import com.pranit.tenant.security.internal.properties.JwtProperties;
 import com.pranit.tenant.shared.api.exception.TokenExpiredDomainException;
 import com.pranit.tenant.shared.api.exception.UnauthorizedAccessException;
 import com.pranit.tenant.tenancy.api.TenantContext;
-import io.jsonwebtoken.*;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtBuilder;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.Collection;
+import java.util.Date;
+import java.util.EnumSet;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -28,9 +36,11 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
     private static final String CLAIM_USER_ID = "uid";
     private static final String CLAIM_TENANT_ID = "tid";
     private static final String CLAIM_SCHEMA = "schema";
+    private static final String CLAIM_EMAIL = "email";
     private static final String CLAIM_ROLES = "roles";
     private static final String CLAIM_PERMISSIONS = "permissions";
     private static final String CLAIM_TOKEN_TYPE = "tokenType";
+    private static final String CLAIM_ISSUED_AT_MS = "iat_ms";
 
     private final JwtProperties properties;
     private final RsaKeyProvider keyProvider;
@@ -47,15 +57,14 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
                 .issuer(properties.issuer())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiry))
+                .claim(CLAIM_ISSUED_AT_MS, now.toEpochMilli())
                 .claim(CLAIM_USER_ID, userDetail.userId().toString())
                 .claim(CLAIM_SCHEMA, resolveSchema(userDetail))
                 .claim(CLAIM_ROLES, userDetail.roles().stream().map(Enum::name).collect(Collectors.toSet()))
                 .claim(CLAIM_PERMISSIONS, userDetail.permissions().stream().map(Enum::name).collect(Collectors.toSet()))
                 .claim(CLAIM_TOKEN_TYPE, ParsedToken.TYPE_ACCESS);
-
-        if (userDetail.tenantId() != null) {
-            builder.claim(CLAIM_TENANT_ID, userDetail.tenantId().toString());
-        }
+        if (userDetail.email() != null && !userDetail.email().isBlank()) builder.claim(CLAIM_EMAIL, userDetail.email());
+        if (userDetail.tenantId() != null) builder.claim(CLAIM_TENANT_ID, userDetail.tenantId().toString());
         return builder.signWith(keyProvider.getPrivateKey()).compact();
     }
 
@@ -69,6 +78,7 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
                 .issuer(properties.issuer())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiry))
+                .claim(CLAIM_ISSUED_AT_MS, now.toEpochMilli())
                 .claim(CLAIM_SCHEMA, resolveSchema(userDetail))
                 .claim(CLAIM_TOKEN_TYPE, ParsedToken.TYPE_REFRESH);
         if (userDetail.tenantId() != null) builder.claim(CLAIM_TENANT_ID, userDetail.tenantId().toString());
@@ -84,7 +94,7 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
                 access ? claims.get(CLAIM_USER_ID, String.class) : claims.getSubject()
         );
         final String tenantRaw = claims.get(CLAIM_TENANT_ID, String.class);
-        final UUID tenantId = (tenantRaw != null && !tenantRaw.isBlank()) ? UUID.fromString(tenantRaw) : null;
+        final UUID tenantId = (tenantRaw != null && !tenantRaw.isBlank()) ? parseRequiredUuid(tenantRaw) : null;
         final String schema = claims.get(CLAIM_SCHEMA, String.class);
         return ParsedToken.builder()
                 .jti(claims.getId())
@@ -92,8 +102,9 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
                 .tenantId(tenantId)
                 .schemaName((schema == null || schema.isBlank()) ? TenantContext.PLATFORM_SCHEMA : schema)
                 .username(access ? claims.getSubject() : null)
+                .email(access ? claims.get(CLAIM_EMAIL, String.class) : null)
                 .tokenType(tokenType)
-                .issuedAt(claims.getIssuedAt() != null ? claims.getIssuedAt().toInstant() : null)
+                .issuedAt(resolveIssuedAt(claims))
                 .expiresAt(claims.getExpiration() != null ? claims.getExpiration().toInstant() : null)
                 .roles(extractRoles(claims))
                 .permissions(extractPermissions(claims))
@@ -110,15 +121,11 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
         return properties.refreshTokenTtlSeconds();
     }
 
-    private String resolveSchema(final UserDetail userDetail) {
-        return (userDetail.schemaName() == null || userDetail.schemaName().isBlank())
-                ? TenantContext.PLATFORM_SCHEMA : userDetail.schemaName();
-    }
-
     private Claims parseClaims(final String token) {
         try {
             return Jwts.parser()
                     .verifyWith(keyProvider.getPublicKey())
+                    .requireIssuer(properties.issuer())
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
@@ -130,25 +137,48 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
     }
 
     private UUID parseRequiredUuid(final String raw) {
-        if (raw == null || raw.isBlank()) throw new UnauthorizedAccessException("JWT missing user identifier.");
-        return UUID.fromString(raw);
+        if (raw == null || raw.isBlank()) throw new UnauthorizedAccessException("JWT missing required UUID claim.");
+        try {
+            return UUID.fromString(raw);
+        } catch (final IllegalArgumentException ex) {
+            throw new UnauthorizedAccessException("Invalid UUID claim in JWT token.");
+        }
+    }
+
+    private Instant resolveIssuedAt(final Claims claims) {
+        final Number issuedAtMs = claims.get(CLAIM_ISSUED_AT_MS, Number.class);
+        if (issuedAtMs != null) return Instant.ofEpochMilli(issuedAtMs.longValue());
+        return claims.getIssuedAt() != null ? claims.getIssuedAt().toInstant() : null;
     }
 
     private Set<RoleName> extractRoles(final Claims claims) {
         final Collection<?> raw = claims.get(CLAIM_ROLES, Collection.class);
         if (raw == null || raw.isEmpty()) return Set.of();
-        return raw.stream()
-                .map(Object::toString)
-                .map(RoleName::valueOf)
-                .collect(Collectors.toCollection(() -> EnumSet.noneOf(RoleName.class)));
+        try {
+            return raw.stream()
+                    .map(Object::toString)
+                    .map(RoleName::valueOf)
+                    .collect(Collectors.toCollection(() -> EnumSet.noneOf(RoleName.class)));
+        } catch (final IllegalArgumentException ex) {
+            throw new UnauthorizedAccessException("Unrecognized role claim in JWT token.");
+        }
     }
 
     private Set<PermissionName> extractPermissions(final Claims claims) {
         final Collection<?> raw = claims.get(CLAIM_PERMISSIONS, Collection.class);
         if (raw == null || raw.isEmpty()) return Set.of();
-        return raw.stream()
-                .map(Object::toString)
-                .map(PermissionName::valueOf)
-                .collect(Collectors.toCollection(() -> EnumSet.noneOf(PermissionName.class)));
+        try {
+            return raw.stream()
+                    .map(Object::toString)
+                    .map(PermissionName::valueOf)
+                    .collect(Collectors.toCollection(() -> EnumSet.noneOf(PermissionName.class)));
+        } catch (final IllegalArgumentException ex) {
+            throw new UnauthorizedAccessException("Unrecognized permission claim in JWT token.");
+        }
+    }
+
+    private String resolveSchema(final UserDetail userDetail) {
+        return (userDetail.schemaName() == null || userDetail.schemaName().isBlank())
+                ? TenantContext.PLATFORM_SCHEMA : userDetail.schemaName();
     }
 }

@@ -3,6 +3,7 @@ package com.pranit.tenant.tenancy.application.service;
 import com.pranit.tenant.shared.api.dto.PageResponse;
 import com.pranit.tenant.tenancy.application.dto.TenantRegisterRequest;
 import com.pranit.tenant.tenancy.application.dto.TenantResponse;
+import com.pranit.tenant.tenancy.internal.domain.entity.TenantStatus;
 
 import java.util.UUID;
 
@@ -45,10 +46,10 @@ public interface TenantService {
     TenantResponse suspendTenant(UUID tenantId);
 
     /**
-     * Returns a paginated, keyword-filtered listing of non-deleted tenants.
+     * Returns a paginated, keyword- and status-filtered listing of non-deleted tenants.
      */
     PageResponse<TenantResponse> findAllTenants(
-            int page, int size, String keyword, String sortBy, String sortDirection
+            int page, int size, String keyword, TenantStatus status, String sortBy, String sortDirection
     );
 
     /**

@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -78,5 +79,15 @@ public final class TenantSchemaResolverImpl implements TenantSchemaResolver {
             log.error("Failed to resolve tenant for companyCode={}", normalized, ex);
             throw new TenantSchemaResolutionException("Unable to resolve tenant for company code: " + normalized, ex);
         }
+    }
+
+    @Override
+    public List<ResolvedTenant> findAllProvisionedTenants() {
+        return jdbcTemplate.query("""
+                SELECT tenant_id, company_code, schema_name, status
+                FROM platform.tenants
+                WHERE deleted = FALSE
+                  AND status IN ('APPROVED', 'ACTIVE', 'INACTIVE', 'SUSPENDED')
+                """, RESOLVED_TENANT_MAPPER);
     }
 }

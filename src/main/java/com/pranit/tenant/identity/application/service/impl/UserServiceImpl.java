@@ -11,16 +11,24 @@ import com.pranit.tenant.identity.internal.domain.entity.User;
 import com.pranit.tenant.identity.internal.repository.jpa.RoleJpaRepository;
 import com.pranit.tenant.identity.internal.repository.jpa.UserJpaRepository;
 import com.pranit.tenant.shared.api.dto.PageResponse;
+import com.pranit.tenant.shared.api.event.UserSessionInvalidationEvent;
 import com.pranit.tenant.shared.api.exception.DuplicateUserException;
+import com.pranit.tenant.shared.api.exception.InvalidDomainRequestException;
 import com.pranit.tenant.shared.api.exception.RoleNotFoundException;
+import com.pranit.tenant.shared.api.exception.UnauthorizedAccessException;
 import com.pranit.tenant.shared.api.exception.UserNotFoundException;
+import com.pranit.tenant.shared.api.model.CurrentUser;
+import com.pranit.tenant.shared.infrastructure.transaction.AfterCommitRunner;
 import com.pranit.tenant.tenancy.api.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +41,8 @@ import java.util.stream.Collectors;
  * Hibernate-backed CRUD service for tenant-scoped {@link User} entities.
  *
  * <p>Avoids N+1 queries using {@code @EntityGraph} hydration on single reads and a two-step
- * ID-page + {@code IN}-graph fetch for paginated listings.</p>
+ * ID-page + {@code IN}-graph fetch for paginated listings. Enforces tenant role boundaries,
+ * self-modification guards, and post-commit session revocation events.</p>
  */
 @Slf4j
 @Service
@@ -44,6 +53,7 @@ public final class UserServiceImpl implements UserService {
     private final RoleJpaRepository roleRepository;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -52,6 +62,7 @@ public final class UserServiceImpl implements UserService {
         final String username = request.username().trim();
         final String email = request.email().trim().toLowerCase(Locale.ROOT);
 
+        validateTenantAssignableRoles(request.roles());
         validateUniqueness(username, email);
         final Set<Role> roles = resolveRoles(request.roles());
 
@@ -64,8 +75,7 @@ public final class UserServiceImpl implements UserService {
                 .roles(new HashSet<>(roles))
                 .build();
 
-        final User saved = userRepository.save(user);
-        return userMapper.toResponse(saved);
+        return userMapper.toResponse(userRepository.save(user));
     }
 
     @Override
@@ -81,12 +91,6 @@ public final class UserServiceImpl implements UserService {
 
         if (userRepository.existsByUsernameIgnoreCase(normalizedUsername)) {
             log.info("Initial tenant admin '{}' already exists in schema {}", normalizedUsername, schema);
-            userRepository.findAll().stream()
-                    .filter(u -> u.getUsername().equalsIgnoreCase(normalizedUsername))
-                    .findFirst()
-                    .flatMap(u -> userRepository.findWithRolesAndPermissionsById(u.getId()))
-                    .map(userMapper::toResponse)
-                    .orElseThrow();
             return;
         }
 
@@ -100,17 +104,15 @@ public final class UserServiceImpl implements UserService {
                 .roles(new HashSet<>(adminRoles))
                 .build();
 
-        final User saved = userRepository.save(admin);
+        userRepository.save(admin);
         log.info("Migrated initial TENANT_ADMIN user '{}' into schema {}", normalizedUsername, schema);
-        userMapper.toResponse(saved);
     }
 
     @Override
     @Transactional(readOnly = true)
     public UserResponse getUserById(final UUID userId) {
         TenantContext.requireCurrentTenantSchema();
-        final User user = findActiveUser(userId);
-        return userMapper.toResponse(user);
+        return userMapper.toResponse(findActiveUser(userId));
     }
 
     @Override
@@ -118,22 +120,17 @@ public final class UserServiceImpl implements UserService {
     public PageResponse<UserResponse> listUsers(
             final int page,
             final int size,
-            final boolean includeDeleted
+            final boolean includeDeleted,
+            final String keyword
     ) {
         TenantContext.requireCurrentTenantSchema();
         final Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "username"));
-        final Page<UUID> idPage = userRepository.findUserIds(includeDeleted, pageable);
+        final Page<UUID> idPage = (keyword == null || keyword.isBlank())
+                ? userRepository.findUserIds(includeDeleted, pageable)
+                : userRepository.findUserIdsByKeyword(includeDeleted, keyword.trim(), pageable);
 
         if (idPage.isEmpty()) {
-            return PageResponse.<UserResponse>builder()
-                    .contents(List.of())
-                    .page(idPage.getNumber())
-                    .size(idPage.getSize())
-                    .totalElements(0)
-                    .totalPages(0)
-                    .first(idPage.isFirst())
-                    .last(idPage.isLast())
-                    .build();
+            return buildPageResponse(idPage, List.of());
         }
 
         final Map<UUID, User> hydratedById = userRepository
@@ -143,11 +140,116 @@ public final class UserServiceImpl implements UserService {
 
         final List<UserResponse> ordered = idPage.getContent().stream()
                 .map(hydratedById::get)
+                .filter(Objects::nonNull)
                 .map(userMapper::toResponse)
                 .toList();
 
+        return buildPageResponse(idPage, ordered);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse assignRoles(final UUID userId, final AssignRolesRequest request) {
+        final String schema = TenantContext.requireCurrentTenantSchema();
+        final UUID tenantId = TenantContext.getCurrentTenant();
+        validateTenantAssignableRoles(request.roles());
+
+        final User user = findActiveUser(userId);
+        final Set<Role> resolvedRoles = resolveRoles(request.roles());
+        user.setRoles(new HashSet<>(resolvedRoles));
+        final UserResponse response = userMapper.toResponse(userRepository.save(user));
+        publishSessionInvalidation(tenantId, userId, schema, "roles-updated");
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateStatus(final UUID userId, final boolean enabled) {
+        final String schema = TenantContext.requireCurrentTenantSchema();
+        final UUID tenantId = TenantContext.getCurrentTenant();
+        if (!enabled) {
+            guardAgainstSelfDestructiveAction(userId, "disable");
+        }
+        final User user = findActiveUser(userId);
+        user.setEnabled(enabled);
+        final UserResponse response = userMapper.toResponse(userRepository.save(user));
+        if (!enabled) {
+            publishSessionInvalidation(tenantId, userId, schema, "user-disabled");
+        }
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public void softDeleteUser(final UUID userId) {
+        final String schema = TenantContext.requireCurrentTenantSchema();
+        final UUID tenantId = TenantContext.getCurrentTenant();
+        guardAgainstSelfDestructiveAction(userId, "soft-delete");
+
+        final User user = findActiveUser(userId);
+        user.setDeleted(true);
+        user.setEnabled(false);
+        userRepository.save(user);
+        publishSessionInvalidation(tenantId, userId, schema, "user-soft-deleted");
+        log.info("Soft-deleted user {} in schema {}", userId, schema);
+    }
+
+    @Override
+    @Transactional
+    public void hardDeleteUser(final UUID userId) {
+        final String schema = TenantContext.requireCurrentTenantSchema();
+        final UUID tenantId = TenantContext.getCurrentTenant();
+        guardAgainstSelfDestructiveAction(userId, "hard-delete");
+
+        final User user = userRepository.findWithRolesAndPermissionsById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found: " + userId));
+        userRepository.delete(user);
+        publishSessionInvalidation(tenantId, userId, schema, "user-hard-deleted");
+        log.info("Hard-deleted user {} from schema {}", userId, schema);
+    }
+
+    private void publishSessionInvalidation(
+            final UUID tenantId, final UUID userId, final String schema, final String reason
+    ) {
+        AfterCommitRunner.runAfterCommit(() -> eventPublisher.publishEvent(
+                UserSessionInvalidationEvent.builder()
+                        .tenantId(tenantId)
+                        .userId(userId)
+                        .schemaName(schema)
+                        .reason(reason)
+                        .build()
+        ));
+    }
+
+    private void validateTenantAssignableRoles(final Set<RoleName> requestedRoles) {
+        final boolean containsPlatformRole = requestedRoles.stream().anyMatch(RoleName::isPlatformOnly);
+        if (containsPlatformRole) {
+            throw new InvalidDomainRequestException("Platform-only roles cannot be assigned inside a tenant schema.");
+        }
+        if (requestedRoles.contains(RoleName.TENANT_ADMIN)) {
+            final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.isAuthenticated()) {
+                final boolean isTenantAdmin = auth.getAuthorities().stream()
+                        .anyMatch(a -> "ROLE_TENANT_ADMIN".equals(a.getAuthority()));
+                if (!isTenantAdmin) {
+                    throw new UnauthorizedAccessException(
+                            "Only a TENANT_ADMIN may assign the TENANT_ADMIN role.");
+                }
+            }
+        }
+    }
+
+    private void guardAgainstSelfDestructiveAction(final UUID targetUserId, final String action) {
+        final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof CurrentUser currentUser
+                && targetUserId.equals(currentUser.userId())) {
+            throw new InvalidDomainRequestException("Authenticated user cannot " + action + " their own account.");
+        }
+    }
+
+    private PageResponse<UserResponse> buildPageResponse(final Page<UUID> idPage, final List<UserResponse> contents) {
         return PageResponse.<UserResponse>builder()
-                .contents(ordered)
+                .contents(contents)
                 .page(idPage.getNumber())
                 .size(idPage.getSize())
                 .totalElements(idPage.getTotalElements())
@@ -155,46 +257,6 @@ public final class UserServiceImpl implements UserService {
                 .first(idPage.isFirst())
                 .last(idPage.isLast())
                 .build();
-    }
-
-    @Override
-    @Transactional
-    public UserResponse assignRoles(final UUID userId, final AssignRolesRequest request) {
-        TenantContext.requireCurrentTenantSchema();
-        final User user = findActiveUser(userId);
-        final Set<Role> resolvedRoles = resolveRoles(request.roles());
-        user.setRoles(new HashSet<>(resolvedRoles));
-        return userMapper.toResponse(userRepository.save(user));
-    }
-
-    @Override
-    @Transactional
-    public UserResponse updateStatus(final UUID userId, final boolean enabled) {
-        TenantContext.requireCurrentTenantSchema();
-        final User user = findActiveUser(userId);
-        user.setEnabled(enabled);
-        return userMapper.toResponse(userRepository.save(user));
-    }
-
-    @Override
-    @Transactional
-    public void softDeleteUser(final UUID userId) {
-        TenantContext.requireCurrentTenantSchema();
-        final User user = findActiveUser(userId);
-        user.setDeleted(true);
-        user.setEnabled(false);
-        userRepository.save(user);
-        log.info("Soft-deleted user {} in schema {}", userId, TenantContext.getCurrentSchema());
-    }
-
-    @Override
-    @Transactional
-    public void hardDeleteUser(final UUID userId) {
-        TenantContext.requireCurrentTenantSchema();
-        final User user = userRepository.findWithRolesAndPermissionsById(userId)
-                .orElseThrow(() -> new UserNotFoundException("User not found: " + userId));
-        userRepository.delete(user);
-        log.info("Hard-deleted user {} from schema {}", userId, TenantContext.getCurrentSchema());
     }
 
     private User findActiveUser(final UUID userId) {

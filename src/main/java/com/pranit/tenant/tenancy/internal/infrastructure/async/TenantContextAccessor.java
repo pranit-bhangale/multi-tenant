@@ -1,21 +1,19 @@
 package com.pranit.tenant.tenancy.internal.infrastructure.async;
 
 import com.pranit.tenant.tenancy.api.TenantContext;
+import com.pranit.tenant.tenancy.api.TenantContext.Snapshot;
 import io.micrometer.context.ThreadLocalAccessor;
-import lombok.Builder;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-import java.util.UUID;
-
 /**
  * Micrometer {@link ThreadLocalAccessor} bridging {@link TenantContext} across async and
- * context-propagated execution boundaries.
+ * context-propagated execution boundaries using {@link Snapshot}.
  */
 @Component
 public final class TenantContextAccessor
-        implements ThreadLocalAccessor<TenantContextAccessor.Snapshot> {
+        implements ThreadLocalAccessor<Snapshot> {
 
     public static final String KEY = "multi-tenant.context";
 
@@ -26,30 +24,17 @@ public final class TenantContextAccessor
 
     @Override
     public @Nullable Snapshot getValue() {
-        final UUID tenantId = TenantContext.getCurrentTenant();
-        final String schema = TenantContext.getCurrentSchema();
-        if (tenantId == null && schema == null) return null;
-        return Snapshot.builder()
-                .tenantId(tenantId)
-                .schemaName(schema)
-                .build();
+        final Snapshot snapshot = TenantContext.capture();
+        return snapshot.isEmpty() ? null : snapshot;
     }
 
     @Override
     public void setValue(final @NonNull Snapshot value) {
-        TenantContext.setCurrentTenant(value.tenantId());
-        TenantContext.setCurrentSchema(value.schemaName());
+        TenantContext.restore(value);
     }
 
     @Override
     public void setValue() {
         TenantContext.clear();
-    }
-
-    /**
-     * Immutable snapshot of {@link TenantContext} values captured for propagation.
-     */
-    @Builder
-    public record Snapshot(UUID tenantId, String schemaName) {
     }
 }

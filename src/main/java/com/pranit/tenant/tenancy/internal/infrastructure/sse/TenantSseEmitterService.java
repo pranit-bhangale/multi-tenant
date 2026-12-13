@@ -7,9 +7,6 @@ import com.pranit.tenant.tenancy.api.TenantSchemaResolver;
 import com.pranit.tenant.tenancy.api.TenantSchemaResolver.ResolvedTenant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -18,6 +15,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -26,8 +24,8 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Production-hardened Server-Sent Events ({@link SseEmitter}) registry with:
  * <ul>
- *   <li>Per-subscription-key {@link ReentrantLock} serializing initial snapshot replay
- *       with live {@link TenantProvisioningEvent} dispatch so events are never missed or reordered.</li>
+ *   <li>Per-subscription-key {@link ReentrantLock} serializing initial snapshot replay,
+ *       live {@link TenantProvisioningEvent} dispatch, and heartbeat frames.</li>
  *   <li>Bounded subscriber limit ({@value #MAX_SUBSCRIBERS_PER_KEY}) per key to prevent memory exhaustion.</li>
  *   <li>Periodic 25-second {@code HEARTBEAT} pings pruning stale emitters across proxies.</li>
  * </ul>
@@ -56,6 +54,7 @@ public final class TenantSseEmitterService implements TenantProvisioningStream {
             return emitter;
         } finally {
             lock.unlock();
+            cleanupLockIfUnused(key, lock);
         }
     }
 
@@ -70,31 +69,8 @@ public final class TenantSseEmitterService implements TenantProvisioningStream {
         }
     }
 
-    @EventListener
-    public void onProvisioningEvent(final TenantProvisioningEvent event) {
-        dispatchToKey(event.tenantId().toString(), event);
-        dispatchToKey(ALL_KEY, event);
-    }
-
-    /**
-     * Emits periodic SSE heartbeats to keep connections alive behind reverse proxies
-     * and eagerly removes disconnected clients.
-     */
-    @Scheduled(fixedRate = 25_000L)
-    public void sendHeartbeats() {
-        final Instant now = Instant.now();
-        for (final Map.Entry<String, List<SseEmitter>> entry : emittersByKey.entrySet()) {
-            final String key = entry.getKey();
-            for (final SseEmitter emitter : entry.getValue()) {
-                try {
-                    emitter.send(SseEmitter.event()
-                            .name("HEARTBEAT")
-                            .data(Map.of("timestamp", now)));
-                } catch (final IOException | IllegalStateException ex) {
-                    removeEmitter(key, emitter);
-                }
-            }
-        }
+    private ReentrantLock lockFor(final String key) {
+        return keyLocks.computeIfAbsent(key, ignored -> new ReentrantLock());
     }
 
     private SseEmitter registerEmitter(final String key) {
@@ -166,6 +142,28 @@ public final class TenantSseEmitterService implements TenantProvisioningStream {
         }
     }
 
+    private void cleanupLockIfUnused(final String key, final ReentrantLock lock) {
+        if (!ALL_KEY.equals(key) && !emittersByKey.containsKey(key) && !lock.hasQueuedThreads()) {
+            keyLocks.remove(key, lock);
+        }
+    }
+
+    private void removeEmitter(final String key, final SseEmitter emitter) {
+        final List<SseEmitter> list = emittersByKey.get(key);
+        if (list != null) {
+            list.remove(emitter);
+            if (list.isEmpty()) emittersByKey.remove(key, list);
+        }
+    }
+
+    /**
+     * Dispatches a provisioning lifecycle event to local SSE subscribers for the tenant and {@code *}.
+     */
+    public void dispatchEvent(final TenantProvisioningEvent event) {
+        dispatchToKey(event.tenantId().toString(), event);
+        dispatchToKey(ALL_KEY, event);
+    }
+
     private void dispatchToKey(final String key, final TenantProvisioningEvent event) {
         final ReentrantLock lock = lockFor(key);
         lock.lock();
@@ -194,23 +192,37 @@ public final class TenantSseEmitterService implements TenantProvisioningStream {
             }
         } finally {
             lock.unlock();
+            cleanupLockIfUnused(key, lock);
         }
     }
 
-    private ReentrantLock lockFor(final String key) {
-        return keyLocks.computeIfAbsent(key, ignored -> new ReentrantLock());
-    }
-
-    private void removeEmitter(final String key, final SseEmitter emitter) {
-        final List<SseEmitter> list = emittersByKey.get(key);
-        if (list != null) {
-            list.remove(emitter);
-            if (list.isEmpty()) emittersByKey.remove(key, list);
+    /**
+     * Emits periodic SSE heartbeats to keep connections alive behind reverse proxies
+     * and eagerly removes disconnected clients.
+     */
+    @Scheduled(fixedRate = 25_000L)
+    public void sendHeartbeats() {
+        final Instant now = Instant.now();
+        final Set<String> keys = Set.copyOf(emittersByKey.keySet());
+        for (final String key : keys) {
+            final ReentrantLock lock = lockFor(key);
+            lock.lock();
+            try {
+                final List<SseEmitter> subscribers = emittersByKey.get(key);
+                if (subscribers == null || subscribers.isEmpty()) continue;
+                for (final SseEmitter emitter : subscribers) {
+                    try {
+                        emitter.send(SseEmitter.event()
+                                .name("HEARTBEAT")
+                                .data(Map.of("timestamp", now)));
+                    } catch (final IOException | IllegalStateException ex) {
+                        removeEmitter(key, emitter);
+                    }
+                }
+            } finally {
+                lock.unlock();
+                cleanupLockIfUnused(key, lock);
+            }
         }
-    }
-
-    @Configuration
-    @EnableScheduling
-    static class SseSchedulingConfig {
     }
 }

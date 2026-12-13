@@ -4,12 +4,11 @@ import com.pranit.tenant.auth.application.dto.AuthTokenResponse;
 import com.pranit.tenant.auth.application.dto.LoginRequest;
 import com.pranit.tenant.auth.application.dto.RegisterRequest;
 import com.pranit.tenant.identity.api.UserSummary;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Authentication service contract covering tenant user registration (with welcome email),
- * JWT login, single-use refresh token rotation, and dual-token Redis/PostgreSQL logout.
+ * Pure application service contract covering tenant user registration (with welcome email),
+ * JWT login, single-use refresh token rotation, and full Redis/PostgreSQL session revocation.
  */
 public interface AuthService {
 
@@ -20,17 +19,29 @@ public interface AuthService {
     UserSummary register(RegisterRequest request);
 
     /**
-     * Authenticates credentials inside the tenant schema and issues a fresh access/refresh token pair.
+     * Authenticates credentials inside the target schema and issues a fresh access/refresh token pair.
      */
-    AuthTokenResponse login(LoginRequest request, HttpServletResponse response);
+    IssuedSession login(LoginRequest request);
 
     /**
-     * Rotates a single-use refresh token with pessimistic locking and reuse detection.
+     * Rotates a single-use refresh token with pessimistic locking, tenant-active verification,
+     * and reuse detection.
      */
-    AuthTokenResponse refresh(String rawRefreshToken, HttpServletRequest request, HttpServletResponse response);
+    IssuedSession refresh(String rawRefreshToken);
 
     /**
-     * Revokes both the active access token and refresh token and clears auth cookies.
+     * Revokes all active access and refresh tokens for the authenticated user across devices.
      */
-    void logout(String bodyRefreshToken, HttpServletRequest request, HttpServletResponse response);
+    void logout(@Nullable String accessToken, @Nullable String refreshToken);
+
+    /**
+     * Immutable authentication result pairing raw JWT strings (for HTTP cookie attachment at the
+     * web boundary) with the response DTO metadata.
+     */
+    record IssuedSession(
+            String accessToken,
+            String refreshToken,
+            AuthTokenResponse metadata
+    ) {
+    }
 }

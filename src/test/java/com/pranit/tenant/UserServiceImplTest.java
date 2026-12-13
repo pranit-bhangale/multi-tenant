@@ -2,6 +2,7 @@ package com.pranit.tenant;
 
 import com.pranit.tenant.identity.api.PermissionName;
 import com.pranit.tenant.identity.api.RoleName;
+import com.pranit.tenant.identity.application.dto.AssignRolesRequest;
 import com.pranit.tenant.identity.application.dto.CreateUserRequest;
 import com.pranit.tenant.identity.application.dto.UserResponse;
 import com.pranit.tenant.identity.application.mapper.UserMapper;
@@ -11,10 +12,18 @@ import com.pranit.tenant.identity.internal.domain.entity.Role;
 import com.pranit.tenant.identity.internal.domain.entity.User;
 import com.pranit.tenant.identity.internal.repository.jpa.RoleJpaRepository;
 import com.pranit.tenant.identity.internal.repository.jpa.UserJpaRepository;
+import com.pranit.tenant.security.api.UserDetail;
+import com.pranit.tenant.shared.api.event.UserSessionInvalidationEvent;
+import com.pranit.tenant.shared.api.exception.InvalidDomainRequestException;
 import com.pranit.tenant.shared.api.exception.TenantContextMissingException;
+import com.pranit.tenant.shared.api.exception.UnauthorizedAccessException;
 import com.pranit.tenant.tenancy.api.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.util.Optional;
@@ -31,19 +40,22 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link UserServiceImpl} covering tenant context enforcement, role-derived
- * permissions, soft delete, and hard delete.
+ * permissions, platform-role & privilege-escalation guards, self-modification protection,
+ * session invalidation events, soft delete, and hard delete.
  */
 class UserServiceImplTest {
 
     private final UserJpaRepository userRepository = mock(UserJpaRepository.class);
     private final RoleJpaRepository roleRepository = mock(RoleJpaRepository.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final UserServiceImpl userService = new UserServiceImpl(
-            userRepository, roleRepository, new UserMapper(), new BCryptPasswordEncoder()
+            userRepository, roleRepository, new UserMapper(), new BCryptPasswordEncoder(), eventPublisher
     );
 
     @AfterEach
     void tearDown() {
         TenantContext.clear();
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -58,6 +70,36 @@ class UserServiceImplTest {
 
         assertThatThrownBy(() -> userService.createUser(request))
                 .isInstanceOf(TenantContextMissingException.class);
+    }
+
+    @Test
+    void rejectsPlatformOnlyRolesAndNonAdminTenantAdminAssignment() {
+        final UUID tenantId = UUID.randomUUID();
+        TenantContext.setCurrentTenant(tenantId);
+        TenantContext.setCurrentSchema("tenant_acme");
+
+        assertThatThrownBy(() -> userService.createUser(CreateUserRequest.builder()
+                .username("alice")
+                .email("alice@acme.com")
+                .password("SecretPass123")
+                .roles(Set.of(RoleName.PLATFORM_ADMIN))
+                .build()))
+                .isInstanceOf(InvalidDomainRequestException.class);
+
+        final UserDetail manager = UserDetail.builder()
+                .userId(UUID.randomUUID())
+                .tenantId(tenantId)
+                .schemaName("tenant_acme")
+                .username("manager")
+                .authorities(Set.of(new SimpleGrantedAuthority("ROLE_MANAGER")))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(manager, null, manager.getAuthorities()));
+
+        assertThatThrownBy(() -> userService.assignRoles(UUID.randomUUID(), AssignRolesRequest.builder()
+                .roles(Set.of(RoleName.TENANT_ADMIN))
+                .build()))
+                .isInstanceOf(UnauthorizedAccessException.class);
     }
 
     @Test
@@ -101,7 +143,9 @@ class UserServiceImplTest {
     }
 
     @Test
-    void softDeleteMarksDeletedAndDisablesWithoutPhysicalRemoval() {
+    void softDeleteMarksDeletedDisablesAndPublishesSessionInvalidation() {
+        final UUID tenantId = UUID.randomUUID();
+        TenantContext.setCurrentTenant(tenantId);
         TenantContext.setCurrentSchema("tenant_acme");
         final UUID userId = UUID.randomUUID();
         final User user = User.builder()
@@ -123,23 +167,42 @@ class UserServiceImplTest {
         assertThat(user.isEnabled()).isFalse();
         verify(userRepository).save(user);
         verify(userRepository, never()).delete(any());
+        verify(eventPublisher).publishEvent(any(UserSessionInvalidationEvent.class));
     }
 
     @Test
-    void hardDeleteRemovesEntityPhysically() {
+    void preventsSelfSoftDeleteAndHardDeletesPhysically() {
+        final UUID tenantId = UUID.randomUUID();
+        final UUID callerId = UUID.randomUUID();
+        TenantContext.setCurrentTenant(tenantId);
         TenantContext.setCurrentSchema("tenant_acme");
-        final UUID userId = UUID.randomUUID();
-        final User user = User.builder()
-                .id(userId)
+
+        final UserDetail caller = UserDetail.builder()
+                .userId(callerId)
+                .tenantId(tenantId)
+                .schemaName("tenant_acme")
+                .username("admin")
+                .authorities(Set.of(new SimpleGrantedAuthority("ROLE_TENANT_ADMIN")))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(caller, null, caller.getAuthorities()));
+
+        assertThatThrownBy(() -> userService.softDeleteUser(callerId))
+                .isInstanceOf(InvalidDomainRequestException.class);
+
+        final UUID otherUserId = UUID.randomUUID();
+        final User other = User.builder()
+                .id(otherUserId)
                 .username("alice")
                 .email("alice@acme.com")
                 .password("encoded")
                 .build();
 
-        when(userRepository.findWithRolesAndPermissionsById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findWithRolesAndPermissionsById(otherUserId)).thenReturn(Optional.of(other));
 
-        userService.hardDeleteUser(userId);
+        userService.hardDeleteUser(otherUserId);
 
-        verify(userRepository).delete(user);
+        verify(userRepository).delete(other);
+        verify(eventPublisher).publishEvent(any(UserSessionInvalidationEvent.class));
     }
 }

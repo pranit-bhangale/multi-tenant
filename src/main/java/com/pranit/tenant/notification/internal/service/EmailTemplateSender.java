@@ -30,8 +30,7 @@ public final class EmailTemplateSender {
      * Renders a Thymeleaf HTML template and delivers it via {@link JavaMailSender}.
      */
     public void sendTemplate(
-            final String recipient, final String subject,
-            final String templateName, final Map<String, Object> variables
+            final String recipient, final String subject, final String templateName, final Map<String, Object> variables
     ) {
         if (!properties.enabled()) {
             log.info("Mail delivery disabled (notification.mail.enabled=false); skipping '{}' to '{}'", templateName, recipient);

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,4 +38,15 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshToken, U
               AND rt.revoked = FALSE
             """)
     int revokeAllForUser(@Param("userId") UUID userId);
+
+    /**
+     * Deletes expired refresh tokens and stale revoked tokens older than {@code cutoff}.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            DELETE FROM RefreshToken rt
+            WHERE rt.expiresAt < :cutoff
+               OR (rt.revoked = TRUE AND rt.updatedAt < :cutoff)
+            """)
+    int deleteExpiredOrStaleRevoked(@Param("cutoff") Instant cutoff);
 }

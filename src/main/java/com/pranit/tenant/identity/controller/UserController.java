@@ -7,7 +7,6 @@ import com.pranit.tenant.identity.application.service.UserService;
 import com.pranit.tenant.shared.api.dto.ApiResponse;
 import com.pranit.tenant.shared.api.dto.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -15,6 +14,7 @@ import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,10 +34,10 @@ import java.util.UUID;
  * soft deletion, and permanent hard deletion.
  *
  * <p>Requires {@code X-Tenant-Id} or {@code X-Company-Code} header to route into the
- * caller's isolated tenant schema.</p>
+ * caller's isolated tenant schema, plus {@code X-API-Version: v1}.</p>
  */
 @RestController
-@RequestMapping("/api/v1/users")
+@RequestMapping("/api/users")
 @RequiredArgsConstructor
 @Validated
 @Tag(name = "Users", description = "Tenant-scoped user CRUD, role assignment, soft & hard delete")
@@ -50,8 +50,8 @@ public final class UserController {
      */
     @Operation(summary = "Create tenant user")
     @PostMapping(version = "v1")
+    @PreAuthorize("hasAuthority('PERM_USER_CREATE')")
     public ResponseEntity<ApiResponse<UserResponse>> create(
-            @Parameter(description = "Tenant UUID", required = false)
             @Valid @RequestBody final CreateUserRequest request
     ) {
         final UserResponse created = userService.createUser(request);
@@ -64,6 +64,7 @@ public final class UserController {
      */
     @Operation(summary = "Get user by ID")
     @GetMapping(value = "/{userId}", version = "v1")
+    @PreAuthorize("hasAuthority('PERM_USER_READ')")
     public ResponseEntity<ApiResponse<UserResponse>> getById(@PathVariable final UUID userId) {
         return ResponseEntity.ok(ApiResponse.ok(userService.getUserById(userId), "User retrieved."));
     }
@@ -73,13 +74,15 @@ public final class UserController {
      */
     @Operation(summary = "List tenant users")
     @GetMapping(version = "v1")
+    @PreAuthorize("hasAuthority('PERM_USER_READ')")
     public ResponseEntity<ApiResponse<PageResponse<UserResponse>>> list(
             @RequestParam(defaultValue = "0") @Min(0) final int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) final int size,
-            @RequestParam(defaultValue = "false") final boolean includeDeleted
+            @RequestParam(defaultValue = "false") final boolean includeDeleted,
+            @RequestParam(required = false) final String keyword
     ) {
         return ResponseEntity.ok(ApiResponse.ok(
-                userService.listUsers(page, size, includeDeleted), "Users retrieved."));
+                userService.listUsers(page, size, includeDeleted, keyword), "Users retrieved."));
     }
 
     /**
@@ -87,6 +90,7 @@ public final class UserController {
      */
     @Operation(summary = "Assign roles to user")
     @PutMapping(value = "/{userId}/roles", version = "v1")
+    @PreAuthorize("hasAuthority('PERM_USER_UPDATE')")
     public ResponseEntity<ApiResponse<UserResponse>> assignRoles(
             @PathVariable final UUID userId,
             @Valid @RequestBody final AssignRolesRequest request
@@ -100,6 +104,7 @@ public final class UserController {
      */
     @Operation(summary = "Enable or disable user")
     @PatchMapping(value = "/{userId}/status", version = "v1")
+    @PreAuthorize("hasAuthority('PERM_USER_UPDATE')")
     public ResponseEntity<ApiResponse<UserResponse>> updateStatus(
             @PathVariable final UUID userId,
             @RequestParam final boolean enabled
@@ -113,6 +118,7 @@ public final class UserController {
      */
     @Operation(summary = "Soft delete user")
     @DeleteMapping(value = "/{userId}", version = "v1")
+    @PreAuthorize("hasAuthority('PERM_USER_DELETE')")
     public ResponseEntity<ApiResponse<Void>> softDelete(@PathVariable final UUID userId) {
         userService.softDeleteUser(userId);
         return ResponseEntity.ok(ApiResponse.ok("User soft-deleted."));
@@ -123,6 +129,7 @@ public final class UserController {
      */
     @Operation(summary = "Hard delete user permanently")
     @DeleteMapping(value = "/{userId}/hard", version = "v1")
+    @PreAuthorize("hasAuthority('PERM_USER_HARD_DELETE')")
     public ResponseEntity<Void> hardDelete(@PathVariable final UUID userId) {
         userService.hardDeleteUser(userId);
         return ResponseEntity.noContent().build();

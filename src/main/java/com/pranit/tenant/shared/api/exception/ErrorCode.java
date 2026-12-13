@@ -22,7 +22,8 @@ public enum ErrorCode {
     INVALID_DOMAIN_REQUEST(HttpStatus.BAD_REQUEST, "Invalid Request"),
     UNAUTHORIZED_ACCESS(HttpStatus.UNAUTHORIZED, "Unauthorized"),
     TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "Token Expired"),
-    TOKEN_REUSE_DETECTED(HttpStatus.UNAUTHORIZED, "Refresh Token Reuse Detected");
+    TOKEN_REUSE_DETECTED(HttpStatus.UNAUTHORIZED, "Refresh Token Reuse Detected"),
+    RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests");
 
     private final HttpStatus httpStatus;
     private final String title;

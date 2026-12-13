@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -25,7 +26,7 @@ import java.util.List;
  * permissions to roles inside the active tenant schema.
  */
 @RestController
-@RequestMapping("/api/v1/roles")
+@RequestMapping("/api/roles")
 @RequiredArgsConstructor
 @Tag(name = "Roles & Permissions", description = "Tenant-schema roles and role-bound permissions")
 public final class RoleController {
@@ -37,6 +38,7 @@ public final class RoleController {
      */
     @Operation(summary = "List tenant roles with permissions")
     @GetMapping(version = "v1")
+    @PreAuthorize("hasAuthority('PERM_ROLE_READ')")
     public ResponseEntity<ApiResponse<List<RoleResponse>>> listRoles() {
         return ResponseEntity.ok(ApiResponse.ok(roleService.listRoles(), "Roles retrieved."));
     }
@@ -46,6 +48,7 @@ public final class RoleController {
      */
     @Operation(summary = "List tenant permissions")
     @GetMapping(value = "/permissions", version = "v1")
+    @PreAuthorize("hasAuthority('PERM_ROLE_READ')")
     public ResponseEntity<ApiResponse<List<PermissionResponse>>> listPermissions() {
         return ResponseEntity.ok(ApiResponse.ok(roleService.listPermissions(), "Permissions retrieved."));
     }
@@ -55,6 +58,7 @@ public final class RoleController {
      */
     @Operation(summary = "Assign permissions to a tenant role")
     @PutMapping(value = "/{roleName}/permissions", version = "v1")
+    @PreAuthorize("hasAuthority('PERM_ROLE_MANAGE')")
     public ResponseEntity<ApiResponse<RoleResponse>> assignPermissions(
             @PathVariable final RoleName roleName,
             @Valid @RequestBody final AssignPermissionsRequest request

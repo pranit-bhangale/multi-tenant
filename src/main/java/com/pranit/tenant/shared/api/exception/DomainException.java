@@ -26,7 +26,8 @@ public sealed abstract class DomainException extends RuntimeException permits
         InvalidDomainRequestException,
         UnauthorizedAccessException,
         TokenExpiredDomainException,
-        TokenReuseDetectedException {
+        TokenReuseDetectedException,
+        RateLimitExceededException {
 
     private final ErrorCode errorCode;
     private final Map<String, Object> metadata;

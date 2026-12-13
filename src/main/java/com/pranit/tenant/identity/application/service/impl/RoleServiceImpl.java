@@ -11,6 +11,7 @@ import com.pranit.tenant.identity.internal.domain.entity.Permission;
 import com.pranit.tenant.identity.internal.domain.entity.Role;
 import com.pranit.tenant.identity.internal.repository.jpa.PermissionJpaRepository;
 import com.pranit.tenant.identity.internal.repository.jpa.RoleJpaRepository;
+import com.pranit.tenant.shared.api.exception.InvalidDomainRequestException;
 import com.pranit.tenant.shared.api.exception.PermissionNotFoundException;
 import com.pranit.tenant.shared.api.exception.RoleNotFoundException;
 import com.pranit.tenant.tenancy.api.TenantContext;
@@ -61,10 +62,20 @@ public class RoleServiceImpl implements RoleService {
             final RoleName roleName, final AssignPermissionsRequest request
     ) {
         TenantContext.requireCurrentTenantSchema();
+        if (roleName.isPlatformOnly()) {
+            throw new InvalidDomainRequestException("Cannot modify platform-only role inside a tenant schema: " + roleName);
+        }
+        final Set<PermissionName> requestedNames = request.permissions();
+        if (requestedNames.stream().anyMatch(PermissionName::isPlatformOnly)) {
+            throw new InvalidDomainRequestException("Platform-only permissions cannot be assigned to tenant roles.");
+        }
+        if (roleName == RoleName.TENANT_ADMIN && !requestedNames.contains(PermissionName.ROLE_MANAGE)) {
+            throw new InvalidDomainRequestException("TENANT_ADMIN must retain ROLE_MANAGE permission to prevent lockout.");
+        }
+
         final Role role = roleRepository.findWithPermissionsByName(roleName)
                 .orElseThrow(() -> new RoleNotFoundException("Role not found in tenant schema: " + roleName));
 
-        final Set<PermissionName> requestedNames = request.permissions();
         final Set<Permission> resolvedPermissions = requestedNames.isEmpty()
                 ? Set.of() : permissionRepository.findByNameIn(requestedNames);
         if (resolvedPermissions.size() != requestedNames.size()) {

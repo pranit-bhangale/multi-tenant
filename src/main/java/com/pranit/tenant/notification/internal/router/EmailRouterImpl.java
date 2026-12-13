@@ -70,9 +70,7 @@ public final class EmailRouterImpl implements EmailRouter {
         return templateSender.frontendBaseUrl() + "/register?companyCode=" + encode(companyCode);
     }
 
-    private <T extends EmailEvent> void dispatchTyped(
-            final EmailHandler<T> handler, final EmailEvent event
-    ) {
+    private <T extends EmailEvent> void dispatchTyped(final EmailHandler<T> handler, final EmailEvent event) {
         if (!handler.eventType().isInstance(event)) {
             throw new InvalidDomainRequestException(
                     "Event type " + event.getClass().getSimpleName() + " does not match handler for " + handler.supports());
