@@ -28,9 +28,7 @@ public final class TenantContextAccessor
     public @Nullable Snapshot getValue() {
         final UUID tenantId = TenantContext.getCurrentTenant();
         final String schema = TenantContext.getCurrentSchema();
-        if (tenantId == null && schema == null) {
-            return null;
-        }
+        if (tenantId == null && schema == null) return null;
         return Snapshot.builder()
                 .tenantId(tenantId)
                 .schemaName(schema)

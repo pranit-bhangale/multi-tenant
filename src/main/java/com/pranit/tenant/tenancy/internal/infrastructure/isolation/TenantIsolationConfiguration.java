@@ -25,8 +25,7 @@ public class TenantIsolationConfiguration {
 
     @Bean
     public MultiTenantConnectionProvider<String> multiTenantConnectionProvider(
-            final TenantIsolationFactory isolationFactory,
-            final DataSource dataSource
+            final TenantIsolationFactory isolationFactory, final DataSource dataSource
     ) {
         return isolationFactory.createConnectionProvider(dataSource);
     }
@@ -44,8 +43,7 @@ public class TenantIsolationConfiguration {
 
     @Bean
     public DefaultConfigurationCustomizer tenantJooqCustomizer(
-            final TenantIsolationFactory isolationFactory,
-            final DataSource dataSource
+            final TenantIsolationFactory isolationFactory, final DataSource dataSource
     ) {
         return isolationFactory.createJooqCustomizer(dataSource);
     }

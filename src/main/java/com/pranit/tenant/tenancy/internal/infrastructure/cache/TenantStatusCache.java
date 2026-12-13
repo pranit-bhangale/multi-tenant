@@ -27,14 +27,10 @@ public final class TenantStatusCache {
     }
 
     public Optional<Boolean> getCachedActive(final UUID tenantId) {
-        if (tenantId == null || redisTemplate.isEmpty()) {
-            return Optional.empty();
-        }
+        if (tenantId == null || redisTemplate.isEmpty()) return Optional.empty();
         try {
             final String value = redisTemplate.get().opsForValue().get(KEY_PREFIX + tenantId);
-            if (value == null) {
-                return Optional.empty();
-            }
+            if (value == null) return Optional.empty();
             return Optional.of(Boolean.parseBoolean(value));
         } catch (final RuntimeException ex) {
             log.debug("Redis tenant status cache read skipped for {}: {}", tenantId, ex.getMessage());
@@ -43,9 +39,7 @@ public final class TenantStatusCache {
     }
 
     public void putActive(final UUID tenantId, final boolean active) {
-        if (tenantId == null || redisTemplate.isEmpty()) {
-            return;
-        }
+        if (tenantId == null || redisTemplate.isEmpty()) return;
         try {
             redisTemplate.get().opsForValue().set(KEY_PREFIX + tenantId, Boolean.toString(active), CACHE_TTL);
         } catch (final RuntimeException ex) {
@@ -54,9 +48,7 @@ public final class TenantStatusCache {
     }
 
     public void evict(final UUID tenantId) {
-        if (tenantId == null || redisTemplate.isEmpty()) {
-            return;
-        }
+        if (tenantId == null || redisTemplate.isEmpty()) return;
         try {
             redisTemplate.get().delete(KEY_PREFIX + tenantId);
         } catch (final RuntimeException ex) {

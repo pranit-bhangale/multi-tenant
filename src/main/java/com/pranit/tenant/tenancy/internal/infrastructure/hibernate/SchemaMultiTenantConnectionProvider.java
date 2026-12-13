@@ -18,8 +18,7 @@ import java.sql.Statement;
  */
 @Slf4j
 @RequiredArgsConstructor
-public final class SchemaMultiTenantConnectionProvider
-        implements MultiTenantConnectionProvider<String> {
+public final class SchemaMultiTenantConnectionProvider implements MultiTenantConnectionProvider<String> {
 
     private final DataSource dataSource;
 

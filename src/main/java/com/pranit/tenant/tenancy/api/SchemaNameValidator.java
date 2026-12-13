@@ -18,11 +18,8 @@ public enum SchemaNameValidator {
      * Checks whether {@code schema} is either {@code platform} or a valid tenant schema name.
      */
     public boolean isValidSchemaOrPlatform(final String schema) {
-        if (schema == null || schema.isBlank()) {
-            return false;
-        }
-        return TenantContext.PLATFORM_SCHEMA.equals(schema)
-                || VALID_TENANT_SCHEMA.matcher(schema).matches();
+        if (schema == null || schema.isBlank()) return false;
+        return TenantContext.PLATFORM_SCHEMA.equals(schema) || VALID_TENANT_SCHEMA.matcher(schema).matches();
     }
 
     /**

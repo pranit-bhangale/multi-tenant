@@ -28,9 +28,8 @@ public final class SecurityContextHelper {
      */
     public static Optional<UserDetail> getCurrentUserOptional() {
         final Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof UserDetail userDetail) {
-            return Optional.of(userDetail);
-        }
+        if (authentication != null && authentication.getPrincipal()
+                instanceof UserDetail userDetail) return Optional.of(userDetail);
         return Optional.empty();
     }
 }

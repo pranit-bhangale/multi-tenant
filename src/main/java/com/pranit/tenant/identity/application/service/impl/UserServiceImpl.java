@@ -25,12 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -75,7 +70,7 @@ public final class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    public UserResponse createInitialTenantAdmin(
+    public void createInitialTenantAdmin(
             final String username,
             final String email,
             final String encodedPassword
@@ -86,12 +81,13 @@ public final class UserServiceImpl implements UserService {
 
         if (userRepository.existsByUsernameIgnoreCase(normalizedUsername)) {
             log.info("Initial tenant admin '{}' already exists in schema {}", normalizedUsername, schema);
-            return userRepository.findAll().stream()
+            userRepository.findAll().stream()
                     .filter(u -> u.getUsername().equalsIgnoreCase(normalizedUsername))
                     .findFirst()
                     .flatMap(u -> userRepository.findWithRolesAndPermissionsById(u.getId()))
                     .map(userMapper::toResponse)
                     .orElseThrow();
+            return;
         }
 
         final Set<Role> adminRoles = resolveRoles(Set.of(RoleName.TENANT_ADMIN));
@@ -106,7 +102,7 @@ public final class UserServiceImpl implements UserService {
 
         final User saved = userRepository.save(admin);
         log.info("Migrated initial TENANT_ADMIN user '{}' into schema {}", normalizedUsername, schema);
-        return userMapper.toResponse(saved);
+        userMapper.toResponse(saved);
     }
 
     @Override

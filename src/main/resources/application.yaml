@@ -10,8 +10,8 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:mydatabase}
-    username: ${DB_USERNAME:myuser}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:tenant_db}
+    username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:secret}
     driver-class-name: org.postgresql.Driver
     hikari:

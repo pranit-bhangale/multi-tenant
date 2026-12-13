@@ -11,12 +11,7 @@ import com.pranit.tenant.identity.api.UserSummary;
 import com.pranit.tenant.notification.api.EmailPurpose;
 import com.pranit.tenant.notification.api.EmailRouter;
 import com.pranit.tenant.notification.api.UserWelcomeEvent;
-import com.pranit.tenant.security.api.JwtTokenService;
-import com.pranit.tenant.security.api.ParsedToken;
-import com.pranit.tenant.security.api.TokenCookieService;
-import com.pranit.tenant.security.api.TokenRevocationService;
-import com.pranit.tenant.security.api.UserDetail;
-import com.pranit.tenant.security.api.UserDetailService;
+import com.pranit.tenant.security.api.*;
 import com.pranit.tenant.shared.api.exception.InvalidTenantStateException;
 import com.pranit.tenant.shared.api.exception.TokenExpiredDomainException;
 import com.pranit.tenant.shared.api.exception.TokenReuseDetectedException;
@@ -109,20 +104,16 @@ public final class AuthServiceImpl implements AuthService {
         final ResolvedTenant tenant = resolveApprovedOrActiveTenant(request.companyCode());
 
         return TenantContext.callWithTenant(tenant.tenantId(), tenant.schemaName(), () ->
-                requiredTx.execute(status -> {
+                requiredTx.execute(_ -> {
                     final UserSummary created = userAuthGateway.registerStandardUser(
-                            request.username(),
-                            request.email(),
-                            request.password()
+                            request.username(), request.email(), request.password()
                     );
-
                     final UserWelcomeEvent event = UserWelcomeEvent.builder()
                             .email(created.email())
                             .username(created.username())
                             .companyCode(tenant.companyCode())
                             .loginLink(emailRouter.buildLoginLink(tenant.companyCode()))
                             .build();
-
                     if (TransactionSynchronizationManager.isSynchronizationActive()) {
                         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                             @Override
@@ -133,7 +124,6 @@ public final class AuthServiceImpl implements AuthService {
                     } else {
                         emailRouter.send(event, EmailPurpose.USER_WELCOME);
                     }
-
                     log.info("Registered user '{}' in schema '{}' and queued USER_WELCOME email",
                             created.username(), tenant.schemaName());
                     return created;
@@ -144,7 +134,6 @@ public final class AuthServiceImpl implements AuthService {
     public AuthTokenResponse login(final LoginRequest request, final HttpServletResponse response) {
         final UUID targetTenantId;
         final String targetSchema;
-
         if (request.companyCode() == null || request.companyCode().isBlank()) {
             // Platform Admin login does not require a companyCode
             targetTenantId = null;
@@ -154,36 +143,28 @@ public final class AuthServiceImpl implements AuthService {
             targetTenantId = tenant.tenantId();
             targetSchema = tenant.schemaName();
         }
-
         final IssuedSession session = TenantContext.callWithTenant(targetTenantId, targetSchema, () ->
-                requiredTx.execute(status -> {
+                requiredTx.execute(_ -> {
                     final UserDetail userDetail = authenticateCredentials(request.username(), request.password());
-
                     final String refreshJti = UUID.randomUUID().toString();
                     final Instant now = Instant.now();
-
                     refreshTokenRepository.save(RefreshToken.builder()
                             .jti(refreshJti)
                             .userId(userDetail.userId())
                             .expiresAt(now.plusSeconds(jwtTokenService.refreshTokenTtlSeconds()))
                             .revoked(false)
                             .build());
-
                     final String accessToken = jwtTokenService.issueAccessToken(userDetail);
                     final String refreshToken = jwtTokenService.issueRefreshToken(userDetail, refreshJti);
-
                     return new IssuedSession(accessToken, refreshToken, buildTokenResponse(userDetail));
                 }));
-
         tokenCookieService.attachTokenCookies(response, session.accessToken(), session.refreshToken());
         return session.metadata();
     }
 
     @Override
     public AuthTokenResponse refresh(
-            final String bodyRefreshToken,
-            final HttpServletRequest request,
-            final HttpServletResponse response
+            final String bodyRefreshToken, final HttpServletRequest request, final HttpServletResponse response
     ) {
         final String rawRefreshToken = tokenCookieService.resolveRefreshToken(request, bodyRefreshToken)
                 .orElseThrow(() -> new UnauthorizedAccessException("Refresh token is required."));
@@ -192,35 +173,29 @@ public final class AuthServiceImpl implements AuthService {
         if (!parsed.isRefreshToken()) {
             throw new UnauthorizedAccessException("Provided token is not a refresh token.");
         }
-
         final String jti = parsed.jti();
         final UUID userId = parsed.userId();
         final UUID tenantId = parsed.tenantId();
         final String schema = resolveSchema(parsed, tenantId);
-
         final IssuedSession rotated = TenantContext.callWithTenant(tenantId, schema, () ->
-                requiredTx.execute(status -> {
+                requiredTx.execute(_ -> {
                     final RefreshToken existing = refreshTokenRepository.findByJtiForUpdate(jti)
                             .orElseThrow(() -> new UnauthorizedAccessException("Unknown refresh token."));
-
                     if (!existing.getUserId().equals(userId)) {
                         throw new UnauthorizedAccessException("Refresh token ownership mismatch.");
                     }
-
                     if (existing.isRevoked()) {
                         revokeCompromisedSessionAsync(tenantId, schema, userId);
                         throw new TokenReuseDetectedException(
                                 "Refresh token reuse detected. All sessions for user were revoked.",
                                 Map.of("userId", userId));
                     }
-
                     final Instant now = Instant.now();
                     if (!existing.getExpiresAt().isAfter(now)) {
                         existing.setRevoked(true);
                         refreshTokenRepository.save(existing);
                         throw new TokenExpiredDomainException("Refresh token has expired.");
                     }
-
                     final UserDetail userDetail = userDetailService.loadUserById(userId);
                     if (!userDetail.isEnabled()) {
                         throw new UnauthorizedAccessException("User account is disabled or deleted.");
@@ -230,43 +205,32 @@ public final class AuthServiceImpl implements AuthService {
                     existing.setRevoked(true);
                     existing.setReplacedByJti(newRefreshJti);
                     refreshTokenRepository.save(existing);
-
                     refreshTokenRepository.save(RefreshToken.builder()
                             .jti(newRefreshJti)
                             .userId(userId)
                             .expiresAt(now.plusSeconds(jwtTokenService.refreshTokenTtlSeconds()))
                             .revoked(false)
                             .build());
-
                     final String newAccessToken = jwtTokenService.issueAccessToken(userDetail);
                     final String newRefreshToken = jwtTokenService.issueRefreshToken(userDetail, newRefreshJti);
-
                     return new IssuedSession(newAccessToken, newRefreshToken, buildTokenResponse(userDetail));
                 }));
-
         tokenCookieService.attachTokenCookies(response, rotated.accessToken(), rotated.refreshToken());
         return rotated.metadata();
     }
 
     @Override
     public void logout(
-            final String bodyRefreshToken,
-            final HttpServletRequest request,
-            final HttpServletResponse response
+            final String bodyRefreshToken, final HttpServletRequest request, final HttpServletResponse response
     ) {
         final Optional<String> accessToken = tokenCookieService.resolveAccessToken(request);
         final Optional<String> refreshToken = tokenCookieService.resolveRefreshToken(request, bodyRefreshToken);
-
         final CompletableFuture<Void> revokeAccessFuture = CompletableFuture.runAsync(
-                () -> accessToken.ifPresent(this::revokeAccessTokenQuietly),
-                authVirtualExecutor
+                () -> accessToken.ifPresent(this::revokeAccessTokenQuietly), authVirtualExecutor
         );
-
         final CompletableFuture<Void> revokeRefreshFuture = CompletableFuture.runAsync(
-                () -> refreshToken.ifPresent(this::revokeRefreshTokenQuietly),
-                authVirtualExecutor
+                () -> refreshToken.ifPresent(this::revokeRefreshTokenQuietly), authVirtualExecutor
         );
-
         CompletableFuture.allOf(revokeAccessFuture, revokeRefreshFuture)
                 .orTimeout(5, TimeUnit.SECONDS)
                 .join();
@@ -277,7 +241,8 @@ public final class AuthServiceImpl implements AuthService {
     private UserDetail authenticateCredentials(final String username, final String password) {
         try {
             final Authentication authentication = authenticationManager.authenticate(
-                    UsernamePasswordAuthenticationToken.unauthenticated(username.trim(), password));
+                    UsernamePasswordAuthenticationToken.unauthenticated(username.trim(), password)
+            );
             if (!(authentication.getPrincipal() instanceof UserDetail userDetail)) {
                 throw new UnauthorizedAccessException("Invalid authentication principal.");
             }
@@ -292,9 +257,7 @@ public final class AuthServiceImpl implements AuthService {
     private void revokeAccessTokenQuietly(final String rawAccessToken) {
         try {
             final ParsedToken parsed = jwtTokenService.parseAndValidate(rawAccessToken);
-            if (!parsed.isAccessToken()) {
-                return;
-            }
+            if (!parsed.isAccessToken()) return;
             tokenRevocationService.revokeAccessToken(parsed.jti(), parsed.expiresAt());
             log.info("Revoked access token jti={} in Redis on logout", parsed.jti());
         } catch (final RuntimeException ex) {
@@ -305,12 +268,10 @@ public final class AuthServiceImpl implements AuthService {
     private void revokeRefreshTokenQuietly(final String rawRefreshToken) {
         try {
             final ParsedToken parsed = jwtTokenService.parseAndValidate(rawRefreshToken);
-            if (!parsed.isRefreshToken()) {
-                return;
-            }
+            if (!parsed.isRefreshToken()) return;
             final String schema = resolveSchema(parsed, parsed.tenantId());
             TenantContext.runWithTenant(parsed.tenantId(), schema, () ->
-                    requiresNewTx.executeWithoutResult(status -> {
+                    requiresNewTx.executeWithoutResult(_ -> {
                         refreshTokenRepository.revokeAllForUser(parsed.userId());
                         tokenRevocationService.revokeAllUserAccessTokens(parsed.tenantId(), parsed.userId());
                     }));
@@ -321,20 +282,16 @@ public final class AuthServiceImpl implements AuthService {
     }
 
     private void revokeCompromisedSessionAsync(
-            final UUID tenantId,
-            final String schema,
-            final UUID userId
+            final UUID tenantId, final String schema, final UUID userId
     ) {
         final CompletableFuture<Void> dbRevoke = CompletableFuture.runAsync(() ->
-                        TenantContext.runWithTenant(tenantId, schema, () ->
-                                requiresNewTx.executeWithoutResult(status ->
-                                        refreshTokenRepository.revokeAllForUser(userId))),
-                authVirtualExecutor);
-
+                TenantContext.runWithTenant(tenantId, schema, () ->
+                        requiresNewTx.executeWithoutResult(_ ->
+                                refreshTokenRepository.revokeAllForUser(userId))), authVirtualExecutor
+        );
         final CompletableFuture<Void> redisRevoke = CompletableFuture.runAsync(() ->
-                        tokenRevocationService.revokeAllUserAccessTokens(tenantId, userId),
-                authVirtualExecutor);
-
+                tokenRevocationService.revokeAllUserAccessTokens(tenantId, userId), authVirtualExecutor
+        );
         CompletableFuture.allOf(dbRevoke, redisRevoke)
                 .orTimeout(5, TimeUnit.SECONDS)
                 .join();
@@ -351,9 +308,7 @@ public final class AuthServiceImpl implements AuthService {
     }
 
     private String resolveSchema(final ParsedToken parsed, final UUID tenantId) {
-        if (parsed.schemaName() != null && !parsed.schemaName().isBlank()) {
-            return parsed.schemaName();
-        }
+        if (parsed.schemaName() != null && !parsed.schemaName().isBlank()) return parsed.schemaName();
         return tenantId == null
                 ? TenantContext.PLATFORM_SCHEMA
                 : tenantSchemaResolver.resolveTenantSchema(tenantId);

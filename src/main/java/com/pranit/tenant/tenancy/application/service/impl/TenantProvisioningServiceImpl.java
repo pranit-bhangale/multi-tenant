@@ -22,12 +22,10 @@ import java.util.UUID;
 
 /**
  * Concrete PostgreSQL schema-per-tenant provisioning service extending
- * {@link AbstractTenantProvisioningTemplate} and executing asynchronously on virtual threads.
+ * {@link TenantProvisioningTemplate} and executing asynchronously on virtual threads.
  */
 @Service
-public class TenantProvisioningServiceImpl
-        extends AbstractTenantProvisioningTemplate
-        implements TenantProvisioningService {
+public class TenantProvisioningServiceImpl extends TenantProvisioningTemplate implements TenantProvisioningService {
 
     private final JdbcTemplate jdbcTemplate;
     private final DataSource dataSource;
@@ -36,18 +34,16 @@ public class TenantProvisioningServiceImpl
     private final EmailRouter emailRouter;
 
     public TenantProvisioningServiceImpl(
-            final JdbcTemplate jdbcTemplate,
-            final DataSource dataSource,
-            final TenantRepository tenantRepository,
-            final ApplicationEventPublisher eventPublisher,
-            final EmailRouter emailRouter
+            final JdbcTemplate jdbcTemplate, final DataSource dataSource,
+            final TenantRepository tenantRepository, final EmailRouter emailRouter,
+            final ApplicationEventPublisher eventPublisher
     ) {
         super(eventPublisher);
         this.jdbcTemplate = jdbcTemplate;
         this.dataSource = dataSource;
         this.tenantRepository = tenantRepository;
-        this.eventPublisher = eventPublisher;
         this.emailRouter = emailRouter;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -97,8 +93,7 @@ public class TenantProvisioningServiceImpl
 
     @Override
     protected void markApproved(final UUID tenantId, final String schemaName) {
-        final int updated = tenantRepository.updateStatus(
-                tenantId, TenantStatus.PROVISIONING, TenantStatus.APPROVED);
+        final int updated = tenantRepository.updateStatus(tenantId, TenantStatus.PROVISIONING, TenantStatus.APPROVED);
         if (updated != 1) {
             throw new TenantProvisioningException(
                     "Failed to transition tenant " + tenantId + " from PROVISIONING to APPROVED",
@@ -110,16 +105,14 @@ public class TenantProvisioningServiceImpl
 
     @Override
     protected void onProvisioningSucceeded(final Tenant tenant) {
-        emailRouter.send(
-                TenantWelcomeEvent.builder()
-                        .email(tenant.getAdminEmail())
-                        .companyName(tenant.getCompanyName())
-                        .companyCode(tenant.getCompanyCode())
-                        .adminUsername(tenant.getAdminUsername())
-                        .loginLink(emailRouter.buildLoginLink(tenant.getCompanyCode()))
-                        .registrationLink(emailRouter.buildRegistrationLink(tenant.getCompanyCode()))
-                        .build(),
-                EmailPurpose.TENANT_WELCOME
+        emailRouter.send(TenantWelcomeEvent.builder()
+                .email(tenant.getAdminEmail())
+                .companyName(tenant.getCompanyName())
+                .companyCode(tenant.getCompanyCode())
+                .adminUsername(tenant.getAdminUsername())
+                .loginLink(emailRouter.buildLoginLink(tenant.getCompanyCode()))
+                .registrationLink(emailRouter.buildRegistrationLink(tenant.getCompanyCode()))
+                .build(), EmailPurpose.TENANT_WELCOME
         );
     }
 

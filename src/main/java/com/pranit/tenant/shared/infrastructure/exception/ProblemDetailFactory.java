@@ -1,20 +1,6 @@
 package com.pranit.tenant.shared.infrastructure.exception;
 
-import com.pranit.tenant.shared.api.exception.DomainException;
-import com.pranit.tenant.shared.api.exception.DuplicateTenantException;
-import com.pranit.tenant.shared.api.exception.DuplicateUserException;
-import com.pranit.tenant.shared.api.exception.InvalidDomainRequestException;
-import com.pranit.tenant.shared.api.exception.InvalidTenantStateException;
-import com.pranit.tenant.shared.api.exception.PermissionNotFoundException;
-import com.pranit.tenant.shared.api.exception.RoleNotFoundException;
-import com.pranit.tenant.shared.api.exception.TenantContextMissingException;
-import com.pranit.tenant.shared.api.exception.TenantNotFoundException;
-import com.pranit.tenant.shared.api.exception.TenantProvisioningException;
-import com.pranit.tenant.shared.api.exception.TenantSchemaResolutionException;
-import com.pranit.tenant.shared.api.exception.TokenExpiredDomainException;
-import com.pranit.tenant.shared.api.exception.TokenReuseDetectedException;
-import com.pranit.tenant.shared.api.exception.UnauthorizedAccessException;
-import com.pranit.tenant.shared.api.exception.UserNotFoundException;
+import com.pranit.tenant.shared.api.exception.*;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -36,10 +22,7 @@ public final class ProblemDetailFactory {
      * Builds a {@link ProblemDetail} from the sealed {@link DomainException} hierarchy
      * using exhaustive Java 25 pattern matching.
      */
-    public ProblemDetail fromDomainException(
-            final DomainException exception,
-            final HttpServletRequest request
-    ) {
+    public ProblemDetail fromDomainException(final DomainException exception, final HttpServletRequest request) {
         final String category = switch (exception) {
             case TenantNotFoundException e -> "tenant-not-found";
             case DuplicateTenantException e -> "duplicate-tenant";
@@ -66,9 +49,7 @@ public final class ProblemDetailFactory {
                 errorCode.name(),
                 request
         );
-        if (!exception.getMetadata().isEmpty()) {
-            problem.setProperty("metadata", exception.getMetadata());
-        }
+        if (!exception.getMetadata().isEmpty()) problem.setProperty("metadata", exception.getMetadata());
         return problem;
     }
 
@@ -76,13 +57,9 @@ public final class ProblemDetailFactory {
      * Builds a {@link ProblemDetail} carrying field/parameter constraint violations.
      */
     public ProblemDetail withViolations(
-            final HttpStatus status,
-            final String title,
-            final String detail,
-            final String typeSuffix,
-            final String errorCode,
-            final Map<String, String> violations,
-            final HttpServletRequest request
+            final HttpStatus status, final String title, final String detail,
+            final String typeSuffix, final String errorCode,
+            final Map<String, String> violations, final HttpServletRequest request
     ) {
         final ProblemDetail problem = create(status, title, detail, typeSuffix, errorCode, request);
         problem.setProperty("violations", violations);
@@ -94,12 +71,8 @@ public final class ProblemDetailFactory {
      * {@code instance}, {@code errorCode}, and UTC {@code timestamp}.
      */
     public ProblemDetail create(
-            final HttpStatus status,
-            final String title,
-            final String detail,
-            final String typeSuffix,
-            final String errorCode,
-            final HttpServletRequest request
+            final HttpStatus status, final String title, final String detail,
+            final String typeSuffix, final String errorCode, final HttpServletRequest request
     ) {
         final ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);

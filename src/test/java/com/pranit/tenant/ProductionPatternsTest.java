@@ -4,12 +4,12 @@ import com.pranit.tenant.security.internal.jwt.RsaKeyProvider;
 import com.pranit.tenant.security.internal.properties.JwtProperties;
 import com.pranit.tenant.shared.api.event.TenantProvisioningEvent;
 import com.pranit.tenant.tenancy.api.SchemaNameValidator;
-import com.pranit.tenant.tenancy.application.service.impl.AbstractTenantProvisioningTemplate;
+import com.pranit.tenant.tenancy.application.service.impl.TenantProvisioningTemplate;
 import com.pranit.tenant.tenancy.internal.domain.entity.Tenant;
 import com.pranit.tenant.tenancy.internal.infrastructure.datasource.TenantAwareDataSource;
 import com.pranit.tenant.tenancy.internal.infrastructure.hibernate.CurrentTenantIdentifierResolverImpl;
 import com.pranit.tenant.tenancy.internal.infrastructure.hibernate.SchemaMultiTenantConnectionProvider;
-import com.pranit.tenant.tenancy.internal.infrastructure.isolation.PostgresSchemaIsolationFactory;
+import com.pranit.tenant.tenancy.internal.infrastructure.isolation.SchemaIsolationFactory;
 import com.pranit.tenant.tenancy.internal.infrastructure.isolation.TenantIsolationFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -29,7 +29,7 @@ import static org.mockito.Mockito.mock;
 /**
  * Verifies GoF Design Patterns and production-safety guards:
  * Singleton ({@link SchemaNameValidator}), Abstract Factory ({@link TenantIsolationFactory}),
- * Template Method + Rollback + ReentrantLock ({@link AbstractTenantProvisioningTemplate}),
+ * Template Method + Rollback + ReentrantLock ({@link TenantProvisioningTemplate}),
  * and {@code prod} profile fail-fast RSA key enforcement.
  */
 class ProductionPatternsTest {
@@ -44,7 +44,7 @@ class ProductionPatternsTest {
 
     @Test
     void abstractFactoryProducesCoordinatedIsolationFamily() {
-        final TenantIsolationFactory factory = new PostgresSchemaIsolationFactory();
+        final TenantIsolationFactory factory = new SchemaIsolationFactory();
         final DataSource dataSource = mock(DataSource.class);
 
         assertThat(factory.createTenantAwareDataSource(dataSource))
@@ -68,7 +68,7 @@ class ProductionPatternsTest {
         final UUID tenantId = UUID.randomUUID();
         final List<String> actions = new ArrayList<>();
 
-        final var template = new AbstractTenantProvisioningTemplate(publisher) {
+        final var template = new TenantProvisioningTemplate(publisher) {
             @Override
             protected Tenant loadTenant(final UUID id) {
                 return Tenant.builder()
@@ -137,11 +137,12 @@ class ProductionPatternsTest {
                 .hasMessageContaining("prod");
     }
 
-    static class TestInvoker extends AbstractTenantProvisioningTemplate {
-        private final AbstractTenantProvisioningTemplate delegate;
+    static class TestInvoker extends TenantProvisioningTemplate {
+        private final TenantProvisioningTemplate delegate;
 
-        TestInvoker(final AbstractTenantProvisioningTemplate delegate) {
-            super(event -> {});
+        TestInvoker(final TenantProvisioningTemplate delegate) {
+            super(event -> {
+            });
             this.delegate = delegate;
         }
 
@@ -151,7 +152,7 @@ class ProductionPatternsTest {
 
         private void delegateRun(final UUID tenantId) {
             try {
-                final var method = AbstractTenantProvisioningTemplate.class
+                final var method = TenantProvisioningTemplate.class
                         .getDeclaredMethod("executeProvisioning", UUID.class);
                 method.setAccessible(true);
                 method.invoke(delegate, tenantId);
@@ -160,13 +161,37 @@ class ProductionPatternsTest {
             }
         }
 
-        @Override protected Tenant loadTenant(final UUID tenantId) { return null; }
-        @Override protected void createSchema(final String schemaName) {}
-        @Override protected void runMigrations(final String schemaName) {}
-        @Override protected void afterMigrationsHook(final Tenant tenant, final String schemaName) {}
-        @Override protected void markApproved(final UUID tenantId, final String schemaName) {}
-        @Override protected void onProvisioningSucceeded(final Tenant tenant) {}
-        @Override protected void dropSchemaCascade(final String schemaName) {}
-        @Override protected void resetStatusToPending(final UUID tenantId) {}
+        @Override
+        protected Tenant loadTenant(final UUID tenantId) {
+            return null;
+        }
+
+        @Override
+        protected void createSchema(final String schemaName) {
+        }
+
+        @Override
+        protected void runMigrations(final String schemaName) {
+        }
+
+        @Override
+        protected void afterMigrationsHook(final Tenant tenant, final String schemaName) {
+        }
+
+        @Override
+        protected void markApproved(final UUID tenantId, final String schemaName) {
+        }
+
+        @Override
+        protected void onProvisioningSucceeded(final Tenant tenant) {
+        }
+
+        @Override
+        protected void dropSchemaCascade(final String schemaName) {
+        }
+
+        @Override
+        protected void resetStatusToPending(final UUID tenantId) {
+        }
     }
 }

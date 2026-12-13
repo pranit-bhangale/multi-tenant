@@ -1,10 +1,6 @@
 package com.pranit.tenant.security.internal.filter;
 
-import com.pranit.tenant.security.api.JwtTokenService;
-import com.pranit.tenant.security.api.ParsedToken;
-import com.pranit.tenant.security.api.TokenCookieService;
-import com.pranit.tenant.security.api.TokenRevocationService;
-import com.pranit.tenant.security.api.UserDetail;
+import com.pranit.tenant.security.api.*;
 import com.pranit.tenant.shared.api.exception.InvalidTenantStateException;
 import com.pranit.tenant.shared.api.exception.UnauthorizedAccessException;
 import com.pranit.tenant.tenancy.api.TenantContext;
@@ -38,13 +34,9 @@ import java.util.List;
 public final class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final List<String> PUBLIC_PATHS = List.of(
-            "/api/v1/auth/login",
-            "/api/v1/auth/register",
-            "/api/v1/auth/refresh",
-            "/api/v1/tenants/register",
-            "/swagger-ui/**",
-            "/v3/api-docs/**",
-            "/actuator/**"
+            "/api/v1/auth/login", "/api/v1/auth/register",
+            "/api/v1/auth/refresh", "/api/v1/tenants/register",
+            "/swagger-ui/**", "/v3/api-docs/**", "/actuator/**"
     );
 
     private final TokenCookieService tokenCookieService;

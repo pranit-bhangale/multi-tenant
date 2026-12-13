@@ -43,15 +43,11 @@ import java.util.UUID;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public final class TenantServiceImpl implements TenantService, TenantValidationService {
+public class TenantServiceImpl implements TenantService, TenantValidationService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
-            "companyName",
-            "companyCode",
-            "email",
-            "status",
-            "createdAt",
-            "updatedAt"
+            "companyName", "companyCode", "email",
+            "status", "createdAt", "updatedAt"
     );
 
     private final TenantRepository tenantRepository;
@@ -172,8 +168,7 @@ public final class TenantServiceImpl implements TenantService, TenantValidationS
     @Override
     @Transactional(readOnly = true)
     public PageResponse<TenantResponse> findAllTenants(
-            final int page, final int size, final String keyword,
-            final String sortBy, final String sortDirection
+            final int page, final int size, final String keyword, final String sortBy, final String sortDirection
     ) {
         final String safeSortBy = ALLOWED_SORT_FIELDS.contains(sortBy) ? sortBy : "createdAt";
         final Sort.Direction direction = "asc".equalsIgnoreCase(sortDirection) ? Sort.Direction.ASC : Sort.Direction.DESC;

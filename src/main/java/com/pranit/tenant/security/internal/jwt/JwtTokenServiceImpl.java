@@ -9,20 +9,12 @@ import com.pranit.tenant.security.internal.properties.JwtProperties;
 import com.pranit.tenant.shared.api.exception.TokenExpiredDomainException;
 import com.pranit.tenant.shared.api.exception.UnauthorizedAccessException;
 import com.pranit.tenant.tenancy.api.TenantContext;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.JwtBuilder;
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.Collection;
-import java.util.Date;
-import java.util.EnumSet;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
@@ -71,7 +63,6 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
     public String issueRefreshToken(final UserDetail userDetail, final String jti) {
         final Instant now = Instant.now();
         final Instant expiry = now.plusSeconds(properties.refreshTokenTtlSeconds());
-
         final JwtBuilder builder = Jwts.builder()
                 .id(jti)
                 .subject(userDetail.userId().toString())
@@ -80,10 +71,7 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
                 .expiration(Date.from(expiry))
                 .claim(CLAIM_SCHEMA, resolveSchema(userDetail))
                 .claim(CLAIM_TOKEN_TYPE, ParsedToken.TYPE_REFRESH);
-
-        if (userDetail.tenantId() != null) {
-            builder.claim(CLAIM_TENANT_ID, userDetail.tenantId().toString());
-        }
+        if (userDetail.tenantId() != null) builder.claim(CLAIM_TENANT_ID, userDetail.tenantId().toString());
         return builder.signWith(keyProvider.getPrivateKey()).compact();
     }
 
@@ -92,14 +80,12 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
         final Claims claims = parseClaims(token);
         final String tokenType = claims.get(CLAIM_TOKEN_TYPE, String.class);
         final boolean access = ParsedToken.TYPE_ACCESS.equals(tokenType);
-
         final UUID userId = parseRequiredUuid(
-                access ? claims.get(CLAIM_USER_ID, String.class) : claims.getSubject(),
-                "JWT missing user identifier.");
+                access ? claims.get(CLAIM_USER_ID, String.class) : claims.getSubject()
+        );
         final String tenantRaw = claims.get(CLAIM_TENANT_ID, String.class);
         final UUID tenantId = (tenantRaw != null && !tenantRaw.isBlank()) ? UUID.fromString(tenantRaw) : null;
         final String schema = claims.get(CLAIM_SCHEMA, String.class);
-
         return ParsedToken.builder()
                 .jti(claims.getId())
                 .userId(userId)
@@ -126,8 +112,7 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
 
     private String resolveSchema(final UserDetail userDetail) {
         return (userDetail.schemaName() == null || userDetail.schemaName().isBlank())
-                ? TenantContext.PLATFORM_SCHEMA
-                : userDetail.schemaName();
+                ? TenantContext.PLATFORM_SCHEMA : userDetail.schemaName();
     }
 
     private Claims parseClaims(final String token) {
@@ -144,18 +129,14 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
         }
     }
 
-    private UUID parseRequiredUuid(final String raw, final String missingMessage) {
-        if (raw == null || raw.isBlank()) {
-            throw new UnauthorizedAccessException(missingMessage);
-        }
+    private UUID parseRequiredUuid(final String raw) {
+        if (raw == null || raw.isBlank()) throw new UnauthorizedAccessException("JWT missing user identifier.");
         return UUID.fromString(raw);
     }
 
     private Set<RoleName> extractRoles(final Claims claims) {
         final Collection<?> raw = claims.get(CLAIM_ROLES, Collection.class);
-        if (raw == null || raw.isEmpty()) {
-            return Set.of();
-        }
+        if (raw == null || raw.isEmpty()) return Set.of();
         return raw.stream()
                 .map(Object::toString)
                 .map(RoleName::valueOf)
@@ -164,9 +145,7 @@ public final class JwtTokenServiceImpl implements JwtTokenService {
 
     private Set<PermissionName> extractPermissions(final Claims claims) {
         final Collection<?> raw = claims.get(CLAIM_PERMISSIONS, Collection.class);
-        if (raw == null || raw.isEmpty()) {
-            return Set.of();
-        }
+        if (raw == null || raw.isEmpty()) return Set.of();
         return raw.stream()
                 .map(Object::toString)
                 .map(PermissionName::valueOf)

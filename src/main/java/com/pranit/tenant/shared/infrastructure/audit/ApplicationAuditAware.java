@@ -1,6 +1,6 @@
 package com.pranit.tenant.shared.infrastructure.audit;
 
-import com.pranit.tenant.shared.api.CurrentUser;
+import com.pranit.tenant.shared.api.model.CurrentUser;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;

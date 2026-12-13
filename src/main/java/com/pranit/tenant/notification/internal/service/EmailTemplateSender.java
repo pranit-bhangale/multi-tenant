@@ -30,14 +30,11 @@ public final class EmailTemplateSender {
      * Renders a Thymeleaf HTML template and delivers it via {@link JavaMailSender}.
      */
     public void sendTemplate(
-            final String recipient,
-            final String subject,
-            final String templateName,
-            final Map<String, Object> variables
+            final String recipient, final String subject,
+            final String templateName, final Map<String, Object> variables
     ) {
         if (!properties.enabled()) {
-            log.info("Mail delivery disabled (notification.mail.enabled=false); skipping '{}' to '{}'",
-                    templateName, recipient);
+            log.info("Mail delivery disabled (notification.mail.enabled=false); skipping '{}' to '{}'", templateName, recipient);
             return;
         }
 
@@ -45,7 +42,6 @@ public final class EmailTemplateSender {
         context.setVariables(variables);
         context.setVariable("appName", properties.appName());
         final String html = templateEngine.process(templateName, context);
-
         final MimeMessage message = mailSender.createMimeMessage();
         try {
             final MimeMessageHelper helper = new MimeMessageHelper(message, StandardCharsets.UTF_8.name());
@@ -66,9 +62,7 @@ public final class EmailTemplateSender {
 
     public String frontendBaseUrl() {
         final String base = properties.frontendBaseUrl();
-        if (base == null || base.isBlank()) {
-            return "http://localhost:3000";
-        }
+        if (base == null || base.isBlank()) return "http://localhost:3000";
         return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
 }

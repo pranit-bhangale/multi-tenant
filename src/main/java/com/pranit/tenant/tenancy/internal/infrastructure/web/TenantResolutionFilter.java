@@ -38,10 +38,8 @@ public final class TenantResolutionFilter extends OncePerRequestFilter {
     public static final String HEADER_COMPANY_CODE = "X-Company-Code";
 
     private static final List<String> PLATFORM_ENDPOINTS = List.of(
-            "/api/v1/auth/**",
-            "/api/v1/tenants/**",
-            "/swagger-ui/**",
-            "/v3/api-docs/**",
+            "/api/v1/auth/**", "/api/v1/tenants/**",
+            "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/**"
     );
 
@@ -60,10 +58,7 @@ public final class TenantResolutionFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(final @NonNull HttpServletRequest request) {
         final String uri = request.getRequestURI();
-        // /api/v1/tenants/me still benefits from header resolution if supplied
-        if ("/api/v1/tenants/me".equals(uri)) {
-            return false;
-        }
+        if ("/api/v1/tenants/me".equals(uri)) return false;
         return PLATFORM_ENDPOINTS.stream().anyMatch(pattern -> pathMatcher.match(pattern, uri));
     }
 

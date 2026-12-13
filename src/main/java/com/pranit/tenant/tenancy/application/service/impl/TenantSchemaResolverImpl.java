@@ -67,12 +67,11 @@ public final class TenantSchemaResolverImpl implements TenantSchemaResolver {
         final String normalized = companyCode.trim().toLowerCase(Locale.ROOT);
         try {
             return jdbcTemplate.queryForObject("""
-                            SELECT tenant_id, company_code, schema_name, status
-                            FROM platform.tenants
-                            WHERE company_code = ?
-                              AND deleted = FALSE
-                            """,
-                    RESOLVED_TENANT_MAPPER, normalized);
+                    SELECT tenant_id, company_code, schema_name, status
+                    FROM platform.tenants
+                    WHERE company_code = ?
+                      AND deleted = FALSE
+                    """, RESOLVED_TENANT_MAPPER, normalized);
         } catch (final EmptyResultDataAccessException ex) {
             throw new TenantNotFoundException("Tenant not found for company code: " + normalized);
         } catch (final Exception ex) {

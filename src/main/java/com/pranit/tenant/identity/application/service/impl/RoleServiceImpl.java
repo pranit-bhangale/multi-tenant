@@ -19,11 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.EnumMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
@@ -33,7 +29,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public final class RoleServiceImpl implements RoleService {
+public class RoleServiceImpl implements RoleService {
 
     private final RoleJpaRepository roleRepository;
     private final PermissionJpaRepository permissionRepository;
@@ -43,7 +39,8 @@ public final class RoleServiceImpl implements RoleService {
     @Transactional(readOnly = true)
     public List<RoleResponse> listRoles() {
         TenantContext.requireCurrentTenantSchema();
-        return roleRepository.findAllWithPermissionsByOrderByNameAsc().stream()
+        return roleRepository.findAllWithPermissionsByOrderByNameAsc()
+                .stream()
                 .map(roleMapper::toResponse)
                 .toList();
     }
@@ -52,7 +49,8 @@ public final class RoleServiceImpl implements RoleService {
     @Transactional(readOnly = true)
     public List<PermissionResponse> listPermissions() {
         TenantContext.requireCurrentTenantSchema();
-        return permissionRepository.findAllByOrderByNameAsc().stream()
+        return permissionRepository.findAllByOrderByNameAsc()
+                .stream()
                 .map(roleMapper::toPermissionResponse)
                 .toList();
     }
@@ -60,8 +58,7 @@ public final class RoleServiceImpl implements RoleService {
     @Override
     @Transactional
     public RoleResponse assignPermissionsToRole(
-            final RoleName roleName,
-            final AssignPermissionsRequest request
+            final RoleName roleName, final AssignPermissionsRequest request
     ) {
         TenantContext.requireCurrentTenantSchema();
         final Role role = roleRepository.findWithPermissionsByName(roleName)
@@ -69,9 +66,7 @@ public final class RoleServiceImpl implements RoleService {
 
         final Set<PermissionName> requestedNames = request.permissions();
         final Set<Permission> resolvedPermissions = requestedNames.isEmpty()
-                ? Set.of()
-                : permissionRepository.findByNameIn(requestedNames);
-
+                ? Set.of() : permissionRepository.findByNameIn(requestedNames);
         if (resolvedPermissions.size() != requestedNames.size()) {
             final Set<PermissionName> found = resolvedPermissions.stream()
                     .map(Permission::getName)
@@ -92,31 +87,23 @@ public final class RoleServiceImpl implements RoleService {
     @Transactional
     public void ensureDefaultRolesAndPermissions() {
         final String schema = TenantContext.requireCurrentTenantSchema();
-
         final Map<PermissionName, Permission> permissionByName = new EnumMap<>(PermissionName.class);
         permissionRepository.findAll().forEach(p -> permissionByName.put(p.getName(), p));
-
         for (final PermissionName permissionName : PermissionName.values()) {
-            if (permissionName.isPlatformOnly()) {
-                continue;
-            }
+            if (permissionName.isPlatformOnly()) continue;
             permissionByName.computeIfAbsent(permissionName, name ->
                     permissionRepository.save(Permission.builder()
                             .name(name)
                             .description(name.getDescription())
                             .build()));
         }
-
         final Map<RoleName, Role> roleByName = new EnumMap<>(RoleName.class);
-        roleRepository.findAllWithPermissionsByOrderByNameAsc()
-                .forEach(r -> roleByName.put(r.getName(), r));
-
+        roleRepository.findAllWithPermissionsByOrderByNameAsc().forEach(r -> roleByName.put(r.getName(), r));
         for (final RoleName roleName : RoleName.values()) {
-            if (roleName.isPlatformOnly()) {
-                continue;
-            }
+            if (roleName.isPlatformOnly()) continue;
             roleByName.computeIfAbsent(roleName, name -> {
-                final Set<Permission> defaults = name.getDefaultPermissions().stream()
+                final Set<Permission> defaults = name.getDefaultPermissions()
+                        .stream()
                         .map(permissionByName::get)
                         .collect(Collectors.toCollection(HashSet::new));
                 return roleRepository.save(Role.builder()
@@ -126,7 +113,6 @@ public final class RoleServiceImpl implements RoleService {
                         .build());
             });
         }
-
         log.debug("Verified constant roles and permissions inside tenant schema {}", schema);
     }
 }

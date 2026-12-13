@@ -31,25 +31,20 @@ public final class IdentityReportServiceImpl implements IdentityReportService {
         final String schema = TenantContext.requireCurrentTenantSchema();
 
         try (var virtualExecutor = Executors.newThreadPerTaskExecutor(
-                Thread.ofVirtual().name("jooq-report-", 0).factory())) {
-
+                Thread.ofVirtual().name("jooq-report-", 0).factory())
+        ) {
             final CompletableFuture<UserCountMetrics> metricsFuture = CompletableFuture.supplyAsync(
                     () -> TenantContext.callWithTenant(tenantId, schema, reportRepository::fetchUserCountMetrics),
                     virtualExecutor);
-
             final CompletableFuture<List<TenantRbacReportResponse.RoleBreakdownRow>> rolesFuture = CompletableFuture.supplyAsync(
                     () -> TenantContext.callWithTenant(tenantId, schema, reportRepository::fetchRoleBreakdown),
                     virtualExecutor);
-
             final CompletableFuture<List<TenantRbacReportResponse.UserAccessRow>> matrixFuture = CompletableFuture.supplyAsync(
                     () -> TenantContext.callWithTenant(tenantId, schema,
-                            () -> reportRepository.fetchUsersAccessMatrix(includeDeleted)),
-                    virtualExecutor);
-
+                            () -> reportRepository.fetchUsersAccessMatrix(includeDeleted)), virtualExecutor);
             CompletableFuture.allOf(metricsFuture, rolesFuture, matrixFuture)
                     .orTimeout(10, TimeUnit.SECONDS)
                     .join();
-
             final UserCountMetrics metrics = metricsFuture.join();
             return TenantRbacReportResponse.builder()
                     .tenantSchema(schema)

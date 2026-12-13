@@ -1,10 +1,6 @@
 package com.pranit.tenant.identity.application.service.impl;
 
-import com.pranit.tenant.identity.api.PermissionName;
-import com.pranit.tenant.identity.api.RoleName;
-import com.pranit.tenant.identity.api.UserAuthGateway;
-import com.pranit.tenant.identity.api.UserCredentialView;
-import com.pranit.tenant.identity.api.UserSummary;
+import com.pranit.tenant.identity.api.*;
 import com.pranit.tenant.identity.application.dto.CreateUserRequest;
 import com.pranit.tenant.identity.application.dto.UserResponse;
 import com.pranit.tenant.identity.application.service.UserService;
@@ -21,12 +17,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.EnumSet;
-import java.util.HashSet;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
@@ -36,7 +27,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public final class UserAuthGatewayImpl implements UserAuthGateway {
+public class UserAuthGatewayImpl implements UserAuthGateway {
 
     private final UserJpaRepository userRepository;
     private final RoleJpaRepository roleRepository;
@@ -61,11 +52,7 @@ public final class UserAuthGatewayImpl implements UserAuthGateway {
 
     @Override
     @Transactional
-    public UserSummary registerStandardUser(
-            final String username,
-            final String email,
-            final String rawPassword
-    ) {
+    public UserSummary registerStandardUser(final String username, final String email, final String rawPassword) {
         final UserResponse created = userService.createUser(CreateUserRequest.builder()
                 .username(username)
                 .email(email)
@@ -84,23 +71,16 @@ public final class UserAuthGatewayImpl implements UserAuthGateway {
 
     @Override
     @Transactional
-    public void ensurePlatformAdminExists(
-            final String username,
-            final String email,
-            final String rawPassword
-    ) {
+    public void ensurePlatformAdminExists(final String username, final String email, final String rawPassword) {
         final String normalizedUsername = username.trim();
         if (userRepository.existsByUsernameIgnoreCase(normalizedUsername)) {
             log.debug("Default PLATFORM_ADMIN '{}' already exists in platform schema", normalizedUsername);
             return;
         }
         final Role platformAdminRole = roleRepository.findWithPermissionsByName(RoleName.PLATFORM_ADMIN)
-                .orElseThrow(() -> new RoleNotFoundException(
-                        "PLATFORM_ADMIN role missing from platform schema."));
-
+                .orElseThrow(() -> new RoleNotFoundException("PLATFORM_ADMIN role missing from platform schema."));
         final Set<Role> roles = new HashSet<>();
         roles.add(platformAdminRole);
-
         final User admin = User.builder()
                 .username(normalizedUsername)
                 .email(email.trim().toLowerCase(Locale.ROOT))
@@ -115,16 +95,16 @@ public final class UserAuthGatewayImpl implements UserAuthGateway {
 
     private void ensureSchemaBound() {
         final String schema = TenantContext.getCurrentSchema();
-        if (schema == null || schema.isBlank()) {
-            TenantContext.setCurrentSchema(TenantContext.PLATFORM_SCHEMA);
-        }
+        if (schema == null || schema.isBlank()) TenantContext.setCurrentSchema(TenantContext.PLATFORM_SCHEMA);
     }
 
     private UserCredentialView toCredentialView(final User user) {
-        final Set<RoleName> roles = user.getRoles().stream()
+        final Set<RoleName> roles = user.getRoles()
+                .stream()
                 .map(Role::getName)
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(RoleName.class)));
-        final Set<PermissionName> permissions = user.getRoles().stream()
+        final Set<PermissionName> permissions = user.getRoles()
+                .stream()
                 .flatMap(r -> r.getPermissions().stream())
                 .map(Permission::getName)
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(PermissionName.class)));

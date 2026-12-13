@@ -139,8 +139,13 @@ public sealed interface TenantProvisioningEvent permits
      * Emitted once the initial tenant administrator user is migrated into the tenant schema.
      */
     @Builder
-    record AdminMigrated(UUID tenantId, String schemaName, String message, Instant occurredAt)
-            implements TenantProvisioningEvent {
+    record AdminMigrated(
+            UUID tenantId,
+            String schemaName,
+            String message,
+            Instant occurredAt
+    ) implements TenantProvisioningEvent {
+
         public AdminMigrated {
             if (occurredAt == null) occurredAt = Instant.now();
         }
@@ -156,8 +161,13 @@ public sealed interface TenantProvisioningEvent permits
      * (awaiting manual platform admin activation before tenant resource access).
      */
     @Builder
-    record Completed(UUID tenantId, String schemaName, String message, Instant occurredAt)
-            implements TenantProvisioningEvent {
+    record Completed(
+            UUID tenantId,
+            String schemaName,
+            String message,
+            Instant occurredAt
+    ) implements TenantProvisioningEvent {
+
         public Completed {
             if (occurredAt == null) occurredAt = Instant.now();
         }
@@ -173,8 +183,13 @@ public sealed interface TenantProvisioningEvent permits
      * unlocking tenant login, registration, and workspace resource access.
      */
     @Builder
-    record Activated(UUID tenantId, String schemaName, String message, Instant occurredAt)
-            implements TenantProvisioningEvent {
+    record Activated(
+            UUID tenantId,
+            String schemaName,
+            String message,
+            Instant occurredAt
+    ) implements TenantProvisioningEvent {
+
         public Activated {
             if (occurredAt == null) occurredAt = Instant.now();
         }
@@ -189,8 +204,14 @@ public sealed interface TenantProvisioningEvent permits
      * Terminal failure event indicating provisioning failed and was rolled back to {@code PENDING}.
      */
     @Builder
-    record Failed(UUID tenantId, String schemaName, String message, String reason, Instant occurredAt)
-            implements TenantProvisioningEvent {
+    record Failed(
+            UUID tenantId,
+            String schemaName,
+            String message,
+            String reason,
+            Instant occurredAt
+    ) implements TenantProvisioningEvent {
+
         public Failed {
             if (occurredAt == null) occurredAt = Instant.now();
         }

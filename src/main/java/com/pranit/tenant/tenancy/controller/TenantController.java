@@ -17,14 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.UUID;
@@ -48,9 +41,7 @@ public final class TenantController {
      */
     @Operation(summary = "Register a new tenant organization")
     @PostMapping(value = "/register", version = "v1")
-    public ResponseEntity<ApiResponse<TenantResponse>> register(
-            @Valid @RequestBody final TenantRegisterRequest request
-    ) {
+    public ResponseEntity<ApiResponse<TenantResponse>> register(@Valid @RequestBody final TenantRegisterRequest request) {
         final TenantResponse created = tenantService.registerTenant(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(created, "Tenant registered in PENDING state."));
@@ -63,9 +54,7 @@ public final class TenantController {
     @Operation(summary = "Approve pending tenant and start asynchronous schema provisioning")
     @PostMapping(value = "/{tenantId}/approve", version = "v1")
     @PreAuthorize("hasRole('PLATFORM_ADMIN')")
-    public ResponseEntity<ApiResponse<TenantResponse>> approve(
-            @PathVariable final UUID tenantId
-    ) {
+    public ResponseEntity<ApiResponse<TenantResponse>> approve(@PathVariable final UUID tenantId) {
         final TenantResponse response = tenantService.approveTenant(tenantId);
         return ResponseEntity.accepted()
                 .body(ApiResponse.ok(response, "Tenant provisioning initiated."));

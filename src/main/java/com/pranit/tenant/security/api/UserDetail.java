@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.pranit.tenant.identity.api.PermissionName;
 import com.pranit.tenant.identity.api.RoleName;
 import com.pranit.tenant.identity.api.UserCredentialView;
-import com.pranit.tenant.shared.api.CurrentUser;
+import com.pranit.tenant.shared.api.model.CurrentUser;
 import lombok.Builder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -12,11 +12,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import java.util.Collection;
-import java.util.EnumSet;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 /**
  * Immutable Spring Security {@link UserDetails} and {@link CurrentUser} principal record.

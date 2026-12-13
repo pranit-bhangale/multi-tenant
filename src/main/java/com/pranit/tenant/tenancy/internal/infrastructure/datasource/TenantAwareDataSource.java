@@ -56,9 +56,7 @@ public final class TenantAwareDataSource extends AbstractDataSource {
 
     private String resolveValidatedSchema() throws SQLException {
         final String schema = TenantContext.getCurrentSchema();
-        if (schema == null || schema.isBlank() || PLATFORM_SCHEMA.equals(schema)) {
-            return PLATFORM_SCHEMA;
-        }
+        if (schema == null || schema.isBlank() || PLATFORM_SCHEMA.equals(schema)) return PLATFORM_SCHEMA;
         if (!SchemaNameValidator.INSTANCE.isValidTenantSchema(schema)) {
             throw new SQLException("Rejected invalid tenant schema identifier: " + schema);
         }
@@ -67,8 +65,7 @@ public final class TenantAwareDataSource extends AbstractDataSource {
 
     private void applySearchPath(final Connection connection, final String schema) throws SQLException {
         final String searchPathSql = PLATFORM_SCHEMA.equals(schema)
-                ? "SET search_path TO " + PLATFORM_SCHEMA
-                : "SET search_path TO " + schema + ", " + PLATFORM_SCHEMA;
+                ? "SET search_path TO " + PLATFORM_SCHEMA : "SET search_path TO " + schema + ", " + PLATFORM_SCHEMA;
         try (Statement stmt = connection.createStatement()) {
             stmt.execute(searchPathSql);
         }
@@ -79,7 +76,7 @@ public final class TenantAwareDataSource extends AbstractDataSource {
         return (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(),
                 new Class<?>[]{Connection.class},
-                (proxy, method, args) -> {
+                (_, method, args) -> {
                     if ("close".equals(method.getName()) && (args == null || args.length == 0)) {
                         try (Statement stmt = physical.createStatement()) {
                             stmt.execute("SET search_path TO " + PLATFORM_SCHEMA);

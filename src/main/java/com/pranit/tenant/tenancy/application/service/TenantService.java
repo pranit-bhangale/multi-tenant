@@ -48,11 +48,7 @@ public interface TenantService {
      * Returns a paginated, keyword-filtered listing of non-deleted tenants.
      */
     PageResponse<TenantResponse> findAllTenants(
-            int page,
-            int size,
-            String keyword,
-            String sortBy,
-            String sortDirection
+            int page, int size, String keyword, String sortBy, String sortDirection
     );
 
     /**

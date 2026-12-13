@@ -9,15 +9,12 @@ import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
  * defaulting to {@link TenantContext#PLATFORM_SCHEMA} ({@code platform}).
  */
 @Slf4j
-public final class CurrentTenantIdentifierResolverImpl
-        implements CurrentTenantIdentifierResolver<String> {
+public final class CurrentTenantIdentifierResolverImpl implements CurrentTenantIdentifierResolver<String> {
 
     @Override
     public String resolveCurrentTenantIdentifier() {
         final String schema = TenantContext.getCurrentSchema();
-        final String resolved = (schema == null || schema.isBlank())
-                ? TenantContext.PLATFORM_SCHEMA
-                : schema;
+        final String resolved = (schema == null || schema.isBlank()) ? TenantContext.PLATFORM_SCHEMA : schema;
         log.trace("Hibernate resolved tenant schema: {}", resolved);
         return resolved;
     }

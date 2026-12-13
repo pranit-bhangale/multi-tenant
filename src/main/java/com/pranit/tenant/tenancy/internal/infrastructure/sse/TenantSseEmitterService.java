@@ -113,7 +113,7 @@ public final class TenantSseEmitterService implements TenantProvisioningStream {
             emitter.complete();
             cleanup.run();
         });
-        emitter.onError(ex -> cleanup.run());
+        emitter.onError(_ -> cleanup.run());
 
         try {
             emitter.send(SseEmitter.event()
@@ -205,9 +205,7 @@ public final class TenantSseEmitterService implements TenantProvisioningStream {
         final List<SseEmitter> list = emittersByKey.get(key);
         if (list != null) {
             list.remove(emitter);
-            if (list.isEmpty()) {
-                emittersByKey.remove(key, list);
-            }
+            if (list.isEmpty()) emittersByKey.remove(key, list);
         }
     }
 

@@ -1,6 +1,5 @@
 package com.pranit.tenant.identity.internal.repository.jooq;
 
-import com.pranit.tenant.identity.application.dto.TenantRbacReportResponse;
 import com.pranit.tenant.identity.application.dto.TenantRbacReportResponse.RoleBreakdownRow;
 import com.pranit.tenant.identity.application.dto.TenantRbacReportResponse.UserAccessRow;
 import lombok.RequiredArgsConstructor;
@@ -11,16 +10,9 @@ import org.jooq.Table;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
-import java.util.Arrays;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
-import static org.jooq.impl.DSL.count;
-import static org.jooq.impl.DSL.countDistinct;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.table;
+import static org.jooq.impl.DSL.*;
 
 /**
  * jOOQ analytical reporting repository executing multi-table RBAC aggregation queries
@@ -62,12 +54,6 @@ public final class IdentityReportJooqRepository {
     private final DSLContext dsl;
 
     /**
-     * Immutable projection of tenant user count metrics computed in one SQL pass.
-     */
-    public record UserCountMetrics(long total, long active, long disabled, long softDeleted) {
-    }
-
-    /**
      * Computes total, active, disabled, and soft-deleted user counts in a single filtered aggregation.
      */
     public UserCountMetrics fetchUserCountMetrics() {
@@ -86,10 +72,7 @@ public final class IdentityReportJooqRepository {
                 .select(totalUsersField, activeUsersField, disabledUsersField, deletedUsersField)
                 .from(USERS)
                 .fetchOne();
-
-        if (summary == null) {
-            return new UserCountMetrics(0L, 0L, 0L, 0L);
-        }
+        if (summary == null) return new UserCountMetrics(0L, 0L, 0L, 0L);
         return new UserCountMetrics(
                 summary.get(totalUsersField, Long.class),
                 summary.get(activeUsersField, Long.class),
@@ -104,7 +87,6 @@ public final class IdentityReportJooqRepository {
     public List<RoleBreakdownRow> fetchRoleBreakdown() {
         final Field<Integer> userCountField = countDistinct(U_ID).as("assigned_user_count");
         final Field<Integer> permissionCountField = countDistinct(RP_PERMISSION_ID).as("assigned_permission_count");
-
         return dsl
                 .select(R_NAME, R_DESCRIPTION, userCountField, permissionCountField)
                 .from(ROLES)
@@ -132,15 +114,11 @@ public final class IdentityReportJooqRepository {
         final Field<String[]> rolesAgg = DSL.field(
                 "COALESCE(array_agg(DISTINCT {0}) FILTER (WHERE {0} IS NOT NULL), ARRAY[]::varchar[])",
                 String[].class,
-                R_NAME
-        ).as("roles");
-
+                R_NAME).as("roles");
         final Field<String[]> permissionsAgg = DSL.field(
                 "COALESCE(array_agg(DISTINCT {0}) FILTER (WHERE {0} IS NOT NULL), ARRAY[]::varchar[])",
                 String[].class,
-                P_NAME
-        ).as("effective_permissions");
-
+                P_NAME).as("effective_permissions");
         var query = dsl
                 .select(U_ID, U_USERNAME, U_EMAIL, U_ENABLED, U_DELETED, rolesAgg, permissionsAgg)
                 .from(USERS)
@@ -148,11 +126,7 @@ public final class IdentityReportJooqRepository {
                 .leftJoin(ROLES).on(R_ID.eq(UR_ROLE_ID))
                 .leftJoin(ROLE_PERMISSIONS).on(RP_ROLE_ID.eq(R_ID))
                 .leftJoin(PERMISSIONS).on(P_ID.eq(RP_PERMISSION_ID));
-
-        if (!includeDeleted) {
-            query.where(U_DELETED.isFalse());
-        }
-
+        if (!includeDeleted) query.where(U_DELETED.isFalse());
         return query
                 .groupBy(U_ID, U_USERNAME, U_EMAIL, U_ENABLED, U_DELETED)
                 .orderBy(U_USERNAME.asc())
@@ -168,12 +142,14 @@ public final class IdentityReportJooqRepository {
     }
 
     private Set<String> toOrderedSet(final String[] values) {
-        if (values == null || values.length == 0) {
-            return Set.of();
-        }
-        final List<String> sorted = Arrays.stream(values)
-                .sorted()
-                .toList();
+        if (values == null || values.length == 0) return Set.of();
+        final List<String> sorted = Arrays.stream(values).sorted().toList();
         return new LinkedHashSet<>(sorted);
+    }
+
+    /**
+     * Immutable projection of tenant user count metrics computed in one SQL pass.
+     */
+    public record UserCountMetrics(long total, long active, long disabled, long softDeleted) {
     }
 }

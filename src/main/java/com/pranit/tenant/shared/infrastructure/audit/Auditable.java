@@ -31,10 +31,6 @@ import java.util.UUID;
 @EntityListeners(AuditingEntityListener.class)
 public abstract class Auditable {
 
-    @Version
-    @Column(name = "version", nullable = false)
-    private Long version;
-
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -50,4 +46,8 @@ public abstract class Auditable {
     @LastModifiedBy
     @Column(name = "updated_by")
     private UUID updatedBy;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 }

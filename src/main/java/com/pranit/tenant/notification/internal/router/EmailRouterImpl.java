@@ -50,8 +50,7 @@ public final class EmailRouterImpl implements EmailRouter {
         }
         return CompletableFuture.runAsync(() -> dispatchTyped(handler, event), mailVirtualExecutor)
                 .exceptionally(ex -> {
-                    log.warn("Failed to deliver {} email to '{}': {}",
-                            purpose, event.email(), ex.getMessage());
+                    log.warn("Failed to deliver {} email to '{}': {}", purpose, event.email(), ex.getMessage());
                     return null;
                 });
     }
@@ -72,13 +71,11 @@ public final class EmailRouterImpl implements EmailRouter {
     }
 
     private <T extends EmailEvent> void dispatchTyped(
-            final EmailHandler<T> handler,
-            final EmailEvent event
+            final EmailHandler<T> handler, final EmailEvent event
     ) {
         if (!handler.eventType().isInstance(event)) {
             throw new InvalidDomainRequestException(
-                    "Event type " + event.getClass().getSimpleName()
-                            + " does not match handler for " + handler.supports());
+                    "Event type " + event.getClass().getSimpleName() + " does not match handler for " + handler.supports());
         }
         handler.handle(handler.eventType().cast(event));
     }

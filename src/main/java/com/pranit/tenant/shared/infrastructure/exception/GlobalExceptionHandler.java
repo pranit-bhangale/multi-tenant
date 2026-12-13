@@ -41,8 +41,7 @@ public final class GlobalExceptionHandler {
 
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ProblemDetail> handleDomainException(
-            final DomainException exception,
-            final HttpServletRequest request
+            final DomainException exception, final HttpServletRequest request
     ) {
         final var errorCode = exception.getErrorCode();
         if (errorCode.getHttpStatus().is5xxServerError()) {
@@ -56,8 +55,7 @@ public final class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleMethodArgumentNotValid(
-            final MethodArgumentNotValidException exception,
-            final HttpServletRequest request
+            final MethodArgumentNotValidException exception, final HttpServletRequest request
     ) {
         final Map<String, String> violations = new LinkedHashMap<>();
         for (final FieldError error : exception.getBindingResult().getFieldErrors()) {
@@ -77,8 +75,7 @@ public final class GlobalExceptionHandler {
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ProblemDetail> handleConstraintViolation(
-            final ConstraintViolationException exception,
-            final HttpServletRequest request
+            final ConstraintViolationException exception, final HttpServletRequest request
     ) {
         final Map<String, String> violations = new LinkedHashMap<>();
         exception.getConstraintViolations().forEach(v ->
@@ -97,8 +94,7 @@ public final class GlobalExceptionHandler {
 
     @ExceptionHandler(HandlerMethodValidationException.class)
     public ResponseEntity<ProblemDetail> handleHandlerMethodValidation(
-            final HandlerMethodValidationException exception,
-            final HttpServletRequest request
+            final HandlerMethodValidationException exception, final HttpServletRequest request
     ) {
         final ProblemDetail problem = problemDetailFactory.create(
                 HttpStatus.BAD_REQUEST,
@@ -117,8 +113,7 @@ public final class GlobalExceptionHandler {
             HttpMessageNotReadableException.class
     })
     public ResponseEntity<ProblemDetail> handleBadRequest(
-            final Exception exception,
-            final HttpServletRequest request
+            final Exception exception, final HttpServletRequest request
     ) {
         final ProblemDetail problem = problemDetailFactory.create(
                 HttpStatus.BAD_REQUEST,
@@ -133,8 +128,7 @@ public final class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ProblemDetail> handleDataIntegrityViolation(
-            final DataIntegrityViolationException exception,
-            final HttpServletRequest request
+            final DataIntegrityViolationException exception, final HttpServletRequest request
     ) {
         log.warn("Data integrity violation on {}: {}",
                 request.getRequestURI(), exception.getMostSpecificCause().getMessage());
@@ -151,8 +145,7 @@ public final class GlobalExceptionHandler {
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<ProblemDetail> handleOptimisticLock(
-            final OptimisticLockingFailureException exception,
-            final HttpServletRequest request
+            final OptimisticLockingFailureException exception, final HttpServletRequest request
     ) {
         log.warn("Optimistic lock conflict on {}: {}", request.getRequestURI(), exception.getMessage());
         final ProblemDetail problem = problemDetailFactory.create(
@@ -168,12 +161,10 @@ public final class GlobalExceptionHandler {
 
     @ExceptionHandler({AuthenticationException.class, AccessDeniedException.class})
     public ResponseEntity<ProblemDetail> handleSecurityException(
-            final Exception exception,
-            final HttpServletRequest request
+            final Exception exception, final HttpServletRequest request
     ) {
         final HttpStatus status = exception instanceof AuthenticationException
-                ? HttpStatus.UNAUTHORIZED
-                : HttpStatus.FORBIDDEN;
+                ? HttpStatus.UNAUTHORIZED : HttpStatus.FORBIDDEN;
         final ProblemDetail problem = problemDetailFactory.create(
                 status,
                 status.getReasonPhrase(),
@@ -187,8 +178,7 @@ public final class GlobalExceptionHandler {
 
     @ExceptionHandler({NoResourceFoundException.class, ErrorResponseException.class})
     public ResponseEntity<ProblemDetail> handleSpringErrorResponse(
-            final ErrorResponseException exception,
-            final HttpServletRequest request
+            final ErrorResponseException exception, final HttpServletRequest request
     ) {
         final HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
         final ProblemDetail problem = exception.getBody();
@@ -199,8 +189,7 @@ public final class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleUnexpected(
-            final Exception exception,
-            final HttpServletRequest request
+            final Exception exception, final HttpServletRequest request
     ) {
         log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(), exception);
         final ProblemDetail problem = problemDetailFactory.create(

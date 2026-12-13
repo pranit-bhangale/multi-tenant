@@ -1,9 +1,9 @@
 package com.pranit.tenant.identity.application.service;
 
-import com.pranit.tenant.shared.api.dto.PageResponse;
 import com.pranit.tenant.identity.application.dto.AssignRolesRequest;
 import com.pranit.tenant.identity.application.dto.CreateUserRequest;
 import com.pranit.tenant.identity.application.dto.UserResponse;
+import com.pranit.tenant.shared.api.dto.PageResponse;
 
 import java.util.UUID;
 
@@ -21,7 +21,7 @@ public interface UserService {
      * Creates the initial {@code TENANT_ADMIN} user inside a newly provisioned tenant schema
      * using the already BCrypt-encoded password captured during tenant registration.
      */
-    UserResponse createInitialTenantAdmin(String username, String email, String encodedPassword);
+    void createInitialTenantAdmin(String username, String email, String encodedPassword);
 
     /**
      * Retrieves a non-deleted user by ID (N+1 free).
