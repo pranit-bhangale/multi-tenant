@@ -19,7 +19,7 @@ import java.util.UUID;
  */
 @Slf4j
 @Component
-public final class ProvisioningSseEventBridge {
+public class ProvisioningSseEventBridge {
 
     public static final String CHANNEL = "tenant:provisioning:events";
 

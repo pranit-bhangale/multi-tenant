@@ -24,7 +24,7 @@ import static org.jooq.impl.DSL.*;
  */
 @Repository
 @RequiredArgsConstructor
-public final class IdentityReportJooqRepository {
+public class IdentityReportJooqRepository {
 
     private static final Table<Record> USERS = table("users").as("u");
     private static final Table<Record> USER_ROLES = table("user_roles").as("ur");

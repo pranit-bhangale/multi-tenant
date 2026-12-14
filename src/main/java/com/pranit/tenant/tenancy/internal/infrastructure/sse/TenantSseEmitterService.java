@@ -33,7 +33,7 @@ import java.util.concurrent.locks.ReentrantLock;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public final class TenantSseEmitterService implements TenantProvisioningStream {
+public class TenantSseEmitterService implements TenantProvisioningStream {
 
     private static final long EMITTER_TIMEOUT_MS = 10 * 60 * 1000L;
     private static final int MAX_SUBSCRIBERS_PER_KEY = 100;

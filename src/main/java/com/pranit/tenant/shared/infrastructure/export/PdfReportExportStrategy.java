@@ -13,7 +13,7 @@ import java.util.Map;
  * analytical reports with summary KPIs and tabular data using Helvetica fonts.
  */
 @Component
-public final class PdfReportExportStrategy implements ReportExportStrategy {
+public class PdfReportExportStrategy implements ReportExportStrategy {
 
     private static final int PAGE_WIDTH = 612;
     private static final int PAGE_HEIGHT = 792;

@@ -15,9 +15,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-import static org.jooq.impl.DSL.count;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.table;
+import static org.jooq.impl.DSL.*;
 
 /**
  * jOOQ analytical reporting repository querying {@code platform.tenants} for single-pass
@@ -25,7 +23,7 @@ import static org.jooq.impl.DSL.table;
  */
 @Repository
 @RequiredArgsConstructor
-public final class TenantReportJooqRepository {
+public class TenantReportJooqRepository {
 
     private static final Table<Record> TENANTS = table("tenants").as("t");
 

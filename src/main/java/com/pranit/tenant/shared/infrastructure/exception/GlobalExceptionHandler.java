@@ -35,7 +35,7 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice
 @RequiredArgsConstructor
-public final class GlobalExceptionHandler {
+public class GlobalExceptionHandler {
 
     private final ProblemDetailFactory problemDetailFactory;
 

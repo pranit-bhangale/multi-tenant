@@ -12,11 +12,7 @@ import com.pranit.tenant.identity.internal.repository.jpa.RoleJpaRepository;
 import com.pranit.tenant.identity.internal.repository.jpa.UserJpaRepository;
 import com.pranit.tenant.shared.api.dto.PageResponse;
 import com.pranit.tenant.shared.api.event.UserSessionInvalidationEvent;
-import com.pranit.tenant.shared.api.exception.DuplicateUserException;
-import com.pranit.tenant.shared.api.exception.InvalidDomainRequestException;
-import com.pranit.tenant.shared.api.exception.RoleNotFoundException;
-import com.pranit.tenant.shared.api.exception.UnauthorizedAccessException;
-import com.pranit.tenant.shared.api.exception.UserNotFoundException;
+import com.pranit.tenant.shared.api.exception.*;
 import com.pranit.tenant.shared.api.model.CurrentUser;
 import com.pranit.tenant.shared.infrastructure.transaction.AfterCommitRunner;
 import com.pranit.tenant.tenancy.api.TenantContext;
@@ -47,7 +43,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public final class UserServiceImpl implements UserService {
+public class UserServiceImpl implements UserService {
 
     private final UserJpaRepository userRepository;
     private final RoleJpaRepository roleRepository;

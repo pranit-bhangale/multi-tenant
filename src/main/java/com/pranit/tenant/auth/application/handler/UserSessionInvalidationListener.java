@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public final class UserSessionInvalidationListener {
+public class UserSessionInvalidationListener {
 
     private final AuthServiceImpl authService;
 

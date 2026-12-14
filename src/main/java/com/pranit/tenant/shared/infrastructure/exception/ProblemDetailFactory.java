@@ -14,7 +14,7 @@ import java.util.Map;
  * Factory creating standardized RFC 9457 {@link ProblemDetail} payloads (Single Responsibility).
  */
 @Component
-public final class ProblemDetailFactory {
+public class ProblemDetailFactory {
 
     private static final String PROBLEM_TYPE_BASE = "urn:pranit:multi-tenant:problem:";
 

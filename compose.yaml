@@ -1,24 +1,24 @@
 services:
-  postgres:
-    image: postgres:latest
-    container_name: tenant-database
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${DB_NAME:-tenant_db}
-      POSTGRES_USER: ${DB_USERNAME:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
-    ports:
-      - "${DB_PORT:-5432}:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-tenant_db}" ]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-    networks:
-      - tenant-network
+  #  postgres:
+  #    image: postgres:latest
+  #    container_name: tenant-database
+  #    restart: unless-stopped
+  #    environment:
+  #      POSTGRES_DB: ${DB_NAME:-tenant_db}
+  #      POSTGRES_USER: ${DB_USERNAME:-postgres}
+  #      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+  #    ports:
+  #      - "${DB_PORT:-5432}:5432"
+  #    volumes:
+  #      - postgres_data:/var/lib/postgresql/data
+  #    healthcheck:
+  #      test: [ "CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-tenant_db}" ]
+  #      interval: 5s
+  #      timeout: 5s
+  #      retries: 10
+  #      start_period: 10s
+  #    networks:
+  #      - tenant-network
 
   redis:
     image: redis:latest
@@ -35,17 +35,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 5s
-    networks:
-      - tenant-network
-
-  grafana-lgtm:
-    image: grafana/otel-lgtm:latest
-    container_name: multi-tenant-otel
-    restart: unless-stopped
-    ports:
-      - "3001:3000"
-      - "4317:4317"
-      - "4318:4318"
     networks:
       - tenant-network
 

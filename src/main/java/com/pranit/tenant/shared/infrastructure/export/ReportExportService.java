@@ -11,7 +11,7 @@ import java.util.Map;
  * Strategy router rendering {@link ExportReportData} into CSV, JSON, or PDF attachments.
  */
 @Service
-public final class ReportExportService {
+public class ReportExportService {
 
     private final Map<ExportFormat, ReportExportStrategy> strategies = new EnumMap<>(ExportFormat.class);
 

@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
  * Pretty-printed JSON {@link ReportExportStrategy} preserving full structured report payloads.
  */
 @Component
-public final class JsonReportExportStrategy implements ReportExportStrategy {
+public class JsonReportExportStrategy implements ReportExportStrategy {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 

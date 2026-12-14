@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
  * RFC 4180 CSV {@link ReportExportStrategy} with spreadsheet formula-injection neutralization.
  */
 @Component
-public final class CsvReportExportStrategy implements ReportExportStrategy {
+public class CsvReportExportStrategy implements ReportExportStrategy {
 
     @Override
     public ExportFormat supports() {

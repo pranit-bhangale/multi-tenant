@@ -12,8 +12,7 @@ import org.springframework.stereotype.Component;
  * context-propagated execution boundaries using {@link Snapshot}.
  */
 @Component
-public final class TenantContextAccessor
-        implements ThreadLocalAccessor<Snapshot> {
+public class TenantContextAccessor implements ThreadLocalAccessor<Snapshot> {
 
     public static final String KEY = "multi-tenant.context";
 

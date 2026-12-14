@@ -21,7 +21,7 @@ import java.util.UUID;
 @Service
 @NullMarked
 @RequiredArgsConstructor
-public final class UserDetailServiceImpl implements UserDetailService {
+public class UserDetailServiceImpl implements UserDetailService {
 
     private final UserAuthGateway userAuthGateway;
 

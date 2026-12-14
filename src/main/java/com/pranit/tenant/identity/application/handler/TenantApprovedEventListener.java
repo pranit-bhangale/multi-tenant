@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public final class TenantApprovedEventListener {
+public class TenantApprovedEventListener {
 
     private final RoleService roleService;
     private final UserService userService;

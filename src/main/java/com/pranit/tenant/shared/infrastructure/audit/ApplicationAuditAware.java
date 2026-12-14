@@ -18,7 +18,7 @@ import java.util.UUID;
  * to a deterministic system UUID during background provisioning or anonymous onboarding.</p>
  */
 @Component("applicationAuditAware")
-public final class ApplicationAuditAware implements AuditorAware<UUID> {
+public class ApplicationAuditAware implements AuditorAware<UUID> {
 
     private static final String SYSTEM_ACTOR_ID = "00000000-0000-0000-0000-000000000000";
     private static final UUID SYSTEM_ACTOR_UUID = UUID.fromString(SYSTEM_ACTOR_ID);

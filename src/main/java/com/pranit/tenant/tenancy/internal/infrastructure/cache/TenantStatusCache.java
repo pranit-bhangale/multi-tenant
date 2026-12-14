@@ -18,7 +18,7 @@ import java.util.UUID;
  */
 @Slf4j
 @Component
-public final class TenantStatusCache {
+public class TenantStatusCache {
 
     private static final String KEY_PREFIX = "tenant:active:";
     private static final Duration CACHE_TTL = Duration.ofSeconds(30);

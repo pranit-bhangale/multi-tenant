@@ -27,7 +27,7 @@ import java.util.List;
 @RequestMapping("/api/reports/identity")
 @RequiredArgsConstructor
 @Tag(name = "Identity Analytics (jOOQ)", description = "Complex multi-join tenant RBAC reports and exports powered by jOOQ")
-public final class IdentityReportController {
+public class IdentityReportController {
 
     private final IdentityReportService reportService;
 
