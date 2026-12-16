@@ -17,6 +17,17 @@ services:
     networks:
       - tenant-network
 
+  otel-lgtm:
+    image: grafana/otel-lgtm:latest
+    container_name: tenant-otel-lgtm
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"   # Grafana UI
+      - "${OTLP_GRPC_PORT:-4317}:4317" # OTLP gRPC
+      - "${OTLP_HTTP_PORT:-4318}:4318" # OTLP HTTP
+    networks:
+      - tenant-network
+
 networks:
   tenant-network:
     driver: bridge

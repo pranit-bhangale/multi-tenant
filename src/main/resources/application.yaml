@@ -69,10 +69,8 @@ spring:
             required: ${MAIL_STARTTLS_REQUIRED:true}
   modulith:
     events:
-      jdbc:
-        schema-initialization:
-          enabled: false
-
+      completion-mode: UPDATE
+      republish-outstanding-events-on-restart: false
 security:
   jwt:
     issuer: ${JWT_ISSUER:multi-tenant}
@@ -113,10 +111,51 @@ platform:
     password: ${PLATFORM_ADMIN_PASSWORD:PlatformAdmin@123}
 
 management:
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTEL_EXPORTER_ENABLED:true}
+        url: ${OTEL_METRICS_URL:http://localhost:4318/v1/metrics}
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}
+    export:
+      otlp:
+        enabled: ${OTEL_EXPORTER_ENABLED:true}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_TRACES_URL:http://localhost:4318/v1/traces}
   endpoints:
     web:
       exposure:
         include: health,info,modulith
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        liveness:
+          include:
+            - livenessState
+        readiness:
+          include:
+            - readinessState
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  info:
+    java:
+      enabled: true
+
+info:
+  app:
+    name: multi-tenant
+    description: "Tenant Management Backend"
 
 springdoc:
   default-produces-media-type: application/json
