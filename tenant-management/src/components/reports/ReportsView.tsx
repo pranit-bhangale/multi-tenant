@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
   Download,
@@ -9,7 +9,7 @@ import {
   Search,
   ShieldAlert,
   Lock,
-} from 'lucide-react';
+} from "lucide-react";
 import {
   BarChart,
   Bar,
@@ -18,29 +18,38 @@ import {
   CartesianGrid,
   Tooltip as RechartsTooltip,
   ResponsiveContainer,
-} from 'recharts';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/Badge';
-import { Input } from '@/components/ui/Input';
-import { useAuth } from '@/context/AuthContext';
-import { tenantService } from '@/services/tenantService';
-import { reportService } from '@/services/reportService';
-import { formatPermissionLabel, formatRoleLabel } from '@/utils/rbac';
-import type { ExportFormat } from '@/types/api';
-import type { TenantReportResponse } from '@/types/tenant';
-import type { TenantRbacReportResponse } from '@/types/identity';
+} from "recharts";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/Card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/Badge";
+import { Input } from "@/components/ui/Input";
+import { useAuth } from "@/context/AuthContext";
+import { tenantService } from "@/services/tenantService";
+import { reportService } from "@/services/reportService";
+import { formatPermissionLabel, formatRoleLabel } from "@/utils/rbac";
+import type { ExportFormat } from "@/types/api";
+import type { TenantReportResponse } from "@/types/tenant";
+import type { TenantRbacReportResponse } from "@/types/identity";
 
 export const ReportsView: React.FC = () => {
   const { isSuperAdmin, canViewReports, canExportReports } = useAuth();
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const [matrixFilter, setMatrixFilter] = useState('');
+  const [matrixFilter, setMatrixFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [platformReport, setPlatformReport] = useState<TenantReportResponse | null>(null);
-  const [rbacReport, setRbacReport] = useState<TenantRbacReportResponse | null>(null);
+  const [platformReport, setPlatformReport] =
+    useState<TenantReportResponse | null>(null);
+  const [rbacReport, setRbacReport] = useState<TenantRbacReportResponse | null>(
+    null,
+  );
 
   const fetchReport = useCallback(async () => {
     if (!canViewReports) return;
@@ -55,7 +64,9 @@ export const ReportsView: React.FC = () => {
         setRbacReport(res);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to generate jOOQ report');
+      setError(
+        err instanceof Error ? err.message : "Failed to generate jOOQ report",
+      );
     } finally {
       setLoading(false);
     }
@@ -71,8 +82,13 @@ export const ReportsView: React.FC = () => {
         <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-500 mx-auto">
           <Lock className="size-6" />
         </div>
-        <h2 className="text-base font-bold text-foreground">Access Restricted</h2>
-        <p className="text-xs text-muted-foreground">Requires <code className="font-mono">PERM_REPORT_VIEW</code> or Platform Admin role.</p>
+        <h2 className="text-base font-bold text-foreground">
+          Access Restricted
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Requires <code className="font-mono">PERM_REPORT_VIEW</code> or
+          Platform Admin role.
+        </p>
       </Card>
     );
   }
@@ -87,21 +103,27 @@ export const ReportsView: React.FC = () => {
         await reportService.exportRbacReport(format, includeDeleted);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : `Failed to export ${format.toUpperCase()}`);
+      setError(
+        err instanceof Error
+          ? err.message
+          : `Failed to export ${format.toUpperCase()}`,
+      );
     } finally {
       setExporting(null);
     }
   };
 
-  const filteredAccessRows = (rbacReport?.userAccessMatrix ?? []).filter((row) => {
-    const q = matrixFilter.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      row.username.toLowerCase().includes(q) ||
-      row.email.toLowerCase().includes(q) ||
-      row.roles.some((r) => r.toLowerCase().includes(q))
-    );
-  });
+  const filteredAccessRows = (rbacReport?.userAccessMatrix ?? []).filter(
+    (row) => {
+      const q = matrixFilter.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        row.username.toLowerCase().includes(q) ||
+        row.email.toLowerCase().includes(q) ||
+        row.roles.some((r) => r.toLowerCase().includes(q))
+      );
+    },
+  );
 
   const filteredTenantRows = (platformReport?.tenants ?? []).filter((row) => {
     const q = matrixFilter.trim().toLowerCase();
@@ -119,18 +141,28 @@ export const ReportsView: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
             <BarChart3 className="size-5 text-primary" />
-            {isSuperAdmin ? 'Platform Tenant Governance Report (jOOQ)' : 'Tenant RBAC Analytical Report (jOOQ)'}
+            {isSuperAdmin
+              ? "Platform Tenant Governance Report"
+              : "Tenant RBAC Analytical Report"}
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             {isSuperAdmin
-              ? 'Single-pass SQL aggregation over platform.tenants with CSV, JSON, and PDF export'
-              : `Multi-table jOOQ aggregation across users, roles, and permissions in ${rbacReport?.tenantSchema || 'active schema'}`}
+              ? "Single-pass aggregation over platform.tenants with CSV, JSON, and PDF export"
+              : `Multi-table aggregation across users, roles, and permissions in ${rbacReport?.tenantSchema || "active schema"}`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={fetchReport} disabled={loading} className="gap-1.5">
-            <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchReport}
+            disabled={loading}
+            className="gap-1.5"
+          >
+            <RefreshCw
+              className={`size-3.5 ${loading ? "animate-spin" : ""}`}
+            />
             Refresh
           </Button>
           {canExportReports && (
@@ -139,30 +171,30 @@ export const ReportsView: React.FC = () => {
                 variant="outline"
                 size="sm"
                 disabled={exporting !== null}
-                onClick={() => handleExport('csv')}
+                onClick={() => handleExport("csv")}
                 className="gap-1.5 text-xs"
               >
                 <FileSpreadsheet className="size-3.5 text-emerald-500" />
-                {exporting === 'csv' ? 'Exporting...' : 'Export CSV'}
+                {exporting === "csv" ? "Exporting..." : "Export CSV"}
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 disabled={exporting !== null}
-                onClick={() => handleExport('json')}
+                onClick={() => handleExport("json")}
                 className="gap-1.5 text-xs"
               >
                 <FileJson className="size-3.5 text-blue-500" />
-                {exporting === 'json' ? 'Exporting...' : 'Export JSON'}
+                {exporting === "json" ? "Exporting..." : "Export JSON"}
               </Button>
               <Button
                 size="sm"
                 disabled={exporting !== null}
-                onClick={() => handleExport('pdf')}
+                onClick={() => handleExport("pdf")}
                 className="gap-1.5 text-xs"
               >
                 <FileText className="size-3.5" />
-                {exporting === 'pdf' ? 'Exporting...' : 'Export PDF'}
+                {exporting === "pdf" ? "Exporting..." : "Export PDF"}
               </Button>
             </>
           )}
@@ -181,7 +213,11 @@ export const ReportsView: React.FC = () => {
         <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="relative w-full max-w-sm">
             <Input
-              placeholder={isSuperAdmin ? 'Filter report rows by company or status...' : 'Filter matrix by username, email, or role...'}
+              placeholder={
+                isSuperAdmin
+                  ? "Filter report rows by company or status..."
+                  : "Filter matrix by username, email, or role..."
+              }
               value={matrixFilter}
               onChange={(e) => setMatrixFilter(e.target.value)}
               icon={<Search className="size-3.5" />}
@@ -203,32 +239,46 @@ export const ReportsView: React.FC = () => {
         <>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <Card className="p-4">
-              <div className="text-[11px] text-muted-foreground">Total Tenants</div>
-              <div className="text-2xl font-bold text-foreground mt-1">{platformReport.totalTenants}</div>
+              <div className="text-[11px] text-muted-foreground">
+                Total Tenants
+              </div>
+              <div className="text-2xl font-bold text-foreground mt-1">
+                {platformReport.totalTenants}
+              </div>
             </Card>
             <Card className="p-4">
               <div className="text-[11px] text-muted-foreground">Active</div>
-              <div className="text-2xl font-bold text-emerald-500 mt-1">{platformReport.activeTenants}</div>
+              <div className="text-2xl font-bold text-emerald-500 mt-1">
+                {platformReport.activeTenants}
+              </div>
             </Card>
             <Card className="p-4">
-              <div className="text-[11px] text-muted-foreground">Pending / Approved</div>
+              <div className="text-[11px] text-muted-foreground">
+                Pending / Approved
+              </div>
               <div className="text-2xl font-bold text-amber-500 mt-1">
                 {platformReport.pendingTenants + platformReport.approvedTenants}
               </div>
             </Card>
             <Card className="p-4">
-              <div className="text-[11px] text-muted-foreground">Suspended / Inactive</div>
+              <div className="text-[11px] text-muted-foreground">
+                Suspended / Inactive
+              </div>
               <div className="text-2xl font-bold text-red-500 mt-1">
-                {platformReport.suspendedTenants + platformReport.inactiveTenants}
+                {platformReport.suspendedTenants +
+                  platformReport.inactiveTenants}
               </div>
             </Card>
           </div>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-semibold">Tenants by Lifecycle Status</CardTitle>
+              <CardTitle className="text-sm font-semibold">
+                Tenants Lifecycle Status
+              </CardTitle>
               <CardDescription className="text-xs">
-                Generated at {new Date(platformReport.generatedAt).toLocaleString()}
+                Generated at{" "}
+                {new Date(platformReport.generatedAt).toLocaleString()}
               </CardDescription>
             </CardHeader>
             <CardContent className="h-64">
@@ -247,8 +297,12 @@ export const ReportsView: React.FC = () => {
           <Card>
             <CardHeader className="pb-3 border-b border-border flex flex-row items-center justify-between">
               <div>
-                <CardTitle className="text-sm font-semibold">Tenant Governance Ledger</CardTitle>
-                <CardDescription className="text-xs">{filteredTenantRows.length} tenant(s)</CardDescription>
+                <CardTitle className="text-sm font-semibold">
+                  Tenant Governance Ledger
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  {filteredTenantRows.length} tenant(s)
+                </CardDescription>
               </div>
               {canExportReports && (
                 <span className="text-[11px] text-muted-foreground flex items-center gap-1">
@@ -270,9 +324,13 @@ export const ReportsView: React.FC = () => {
                 <tbody className="divide-y divide-border">
                   {filteredTenantRows.map((row) => (
                     <tr key={row.tenantId} className="hover:bg-muted/20">
-                      <td className="py-3 px-4 font-semibold text-foreground">{row.companyName}</td>
+                      <td className="py-3 px-4 font-semibold text-foreground">
+                        {row.companyName}
+                      </td>
                       <td className="py-3 px-4">{row.companyCode}</td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-muted-foreground">{row.schemaName}</td>
+                      <td className="py-3 px-4 font-mono text-[11px] text-muted-foreground">
+                        {row.schemaName}
+                      </td>
                       <td className="py-3 px-4 text-muted-foreground">
                         @{row.adminUsername} ({row.adminEmail})
                       </td>
@@ -290,28 +348,48 @@ export const ReportsView: React.FC = () => {
         <>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <Card className="p-4">
-              <div className="text-[11px] text-muted-foreground">Total Users</div>
-              <div className="text-2xl font-bold text-foreground mt-1">{rbacReport.totalUsers}</div>
+              <div className="text-[11px] text-muted-foreground">
+                Total Users
+              </div>
+              <div className="text-2xl font-bold text-foreground mt-1">
+                {rbacReport.totalUsers}
+              </div>
             </Card>
             <Card className="p-4">
-              <div className="text-[11px] text-muted-foreground">Active Users</div>
-              <div className="text-2xl font-bold text-emerald-500 mt-1">{rbacReport.activeUsers}</div>
+              <div className="text-[11px] text-muted-foreground">
+                Active Users
+              </div>
+              <div className="text-2xl font-bold text-emerald-500 mt-1">
+                {rbacReport.activeUsers}
+              </div>
             </Card>
             <Card className="p-4">
-              <div className="text-[11px] text-muted-foreground">Disabled Users</div>
-              <div className="text-2xl font-bold text-amber-500 mt-1">{rbacReport.disabledUsers}</div>
+              <div className="text-[11px] text-muted-foreground">
+                Disabled Users
+              </div>
+              <div className="text-2xl font-bold text-amber-500 mt-1">
+                {rbacReport.disabledUsers}
+              </div>
             </Card>
             <Card className="p-4">
-              <div className="text-[11px] text-muted-foreground">Soft-Deleted</div>
-              <div className="text-2xl font-bold text-red-500 mt-1">{rbacReport.softDeletedUsers}</div>
+              <div className="text-[11px] text-muted-foreground">
+                Soft-Deleted
+              </div>
+              <div className="text-2xl font-bold text-red-500 mt-1">
+                {rbacReport.softDeletedUsers}
+              </div>
             </Card>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">Role Distribution (jOOQ)</CardTitle>
-                <CardDescription className="text-xs">Assigned users vs permissions per role</CardDescription>
+                <CardTitle className="text-sm font-semibold">
+                  Role Distribution
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Assigned users vs permissions per role
+                </CardDescription>
               </CardHeader>
               <CardContent className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -320,8 +398,18 @@ export const ReportsView: React.FC = () => {
                     <XAxis dataKey="roleName" tick={{ fontSize: 10 }} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                     <RechartsTooltip />
-                    <Bar dataKey="assignedUserCount" name="Users" fill="#10b981" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="assignedPermissionCount" name="Permissions" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                    <Bar
+                      dataKey="assignedUserCount"
+                      name="Users"
+                      fill="#10b981"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="assignedPermissionCount"
+                      name="Permissions"
+                      fill="#3b82f6"
+                      radius={[4, 4, 0, 0]}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </CardContent>
@@ -329,7 +417,9 @@ export const ReportsView: React.FC = () => {
 
             <Card>
               <CardHeader className="pb-3 border-b border-border">
-                <CardTitle className="text-sm font-semibold">Role Breakdown Summary</CardTitle>
+                <CardTitle className="text-sm font-semibold">
+                  Role Breakdown Summary
+                </CardTitle>
                 <CardDescription className="text-xs">
                   Generated {new Date(rbacReport.generatedAt).toLocaleString()}
                 </CardDescription>
@@ -347,11 +437,19 @@ export const ReportsView: React.FC = () => {
                     {rbacReport.roleBreakdown.map((rb) => (
                       <tr key={rb.roleName} className="hover:bg-muted/20">
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-foreground">{formatRoleLabel(rb.roleName)}</div>
-                          <div className="text-[10px] text-muted-foreground">{rb.description}</div>
+                          <div className="font-semibold text-foreground">
+                            {formatRoleLabel(rb.roleName)}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {rb.description}
+                          </div>
                         </td>
-                        <td className="py-3 px-4 text-right font-bold">{rb.assignedUserCount}</td>
-                        <td className="py-3 px-4 text-right font-bold">{rb.assignedPermissionCount}</td>
+                        <td className="py-3 px-4 text-right font-bold">
+                          {rb.assignedUserCount}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold">
+                          {rb.assignedPermissionCount}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -363,10 +461,9 @@ export const ReportsView: React.FC = () => {
           <Card>
             <CardHeader className="pb-3 border-b border-border flex flex-row items-center justify-between">
               <div>
-                <CardTitle className="text-sm font-semibold">Effective User Access Matrix</CardTitle>
-                <CardDescription className="text-xs">
-                  PostgreSQL <code className="font-mono">array_agg(DISTINCT ...)</code> per user ({filteredAccessRows.length} rows)
-                </CardDescription>
+                <CardTitle className="text-sm font-semibold">
+                  Effective User Access Matrix
+                </CardTitle>
               </div>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
@@ -383,8 +480,12 @@ export const ReportsView: React.FC = () => {
                   {filteredAccessRows.map((row) => (
                     <tr key={row.userId} className="hover:bg-muted/20">
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-foreground">@{row.username}</div>
-                        <div className="text-[10px] text-muted-foreground">{row.email}</div>
+                        <div className="font-semibold text-foreground">
+                          @{row.username}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">
+                          {row.email}
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         {row.deleted ? (
@@ -398,7 +499,11 @@ export const ReportsView: React.FC = () => {
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap gap-1">
                           {row.roles.map((r) => (
-                            <Badge key={r} variant="default" className="text-[9px] px-1.5 py-0">
+                            <Badge
+                              key={r}
+                              variant="default"
+                              className="text-[9px] px-1.5 py-0"
+                            >
                               {formatRoleLabel(r)}
                             </Badge>
                           ))}
@@ -407,7 +512,11 @@ export const ReportsView: React.FC = () => {
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap gap-1">
                           {row.effectivePermissions.map((p) => (
-                            <Badge key={p} variant="outline" className="text-[9px] px-1.5 py-0">
+                            <Badge
+                              key={p}
+                              variant="outline"
+                              className="text-[9px] px-1.5 py-0"
+                            >
                               {formatPermissionLabel(p)}
                             </Badge>
                           ))}

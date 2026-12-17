@@ -52,7 +52,7 @@ export const RegisterTenantModal: React.FC<RegisterTenantModalProps> = ({ isOpen
       isOpen={isOpen}
       onClose={onClose}
       title="Register Organization Tenant"
-      description="Creates a PENDING tenant record ready for schema provisioning approval"
+      description="Register a new organization tenant to enable multi-tenancy for your application."
       maxWidth="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">

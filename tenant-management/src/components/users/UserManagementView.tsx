@@ -374,7 +374,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
         isOpen={!!roleTarget}
         onClose={() => setRoleTarget(null)}
         title={`Assign Roles — @${roleTarget?.username ?? ''}`}
-        description="Updating roles immediately revokes active tokens so new authorities take effect on re-login"
+        description="Updating roles immediately revokes active session so new authorities take effect on re-login"
         maxWidth="sm"
       >
         <div className="space-y-4">

@@ -65,7 +65,7 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({ isOpen, onClose, onU
       isOpen={isOpen}
       onClose={onClose}
       title="Create Tenant User"
-      description="Provisions a user account inside the active isolated tenant schema"
+      description="Account creation for new users within the organization."
       maxWidth="md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">

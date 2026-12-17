@@ -3,23 +3,23 @@
 
 INSERT INTO permissions (id, name, description, version, created_at, updated_at)
 VALUES
-    ('10000000-0000-0000-0000-000000000001', 'USER_READ',        'Read user profiles and directory entries',   0, NOW(), NOW()),
-    ('10000000-0000-0000-0000-000000000002', 'USER_CREATE',      'Create new users inside the tenant',       0, NOW(), NOW()),
-    ('10000000-0000-0000-0000-000000000003', 'USER_UPDATE',      'Update user details and role assignments',   0, NOW(), NOW()),
-    ('10000000-0000-0000-0000-000000000004', 'USER_DELETE',      'Soft-delete users inside the tenant',        0, NOW(), NOW()),
-    ('10000000-0000-0000-0000-000000000005', 'USER_HARD_DELETE', 'Permanently delete users from tenant DB',  0, NOW(), NOW()),
-    ('10000000-0000-0000-0000-000000000006', 'ROLE_READ',        'Read tenant roles and permission matrix',    0, NOW(), NOW()),
-    ('10000000-0000-0000-0000-000000000007', 'ROLE_MANAGE',      'Assign permissions to tenant roles',         0, NOW(), NOW()),
-    ('10000000-0000-0000-0000-000000000008', 'REPORT_VIEW',      'Execute analytical RBAC and tenant reports', 0, NOW(), NOW()),
-    ('10000000-0000-0000-0000-000000000009', 'REPORT_EXPORT',    'Export analytical reports',                  0, NOW(), NOW())
+    ('10000000-0000-0000-0000-000000000001', 'USER_READ',        'Read user profiles and directory entries',    0, NOW(), NOW()),
+    ('10000000-0000-0000-0000-000000000002', 'USER_CREATE',      'Create new users inside the tenant',          0, NOW(), NOW()),
+    ('10000000-0000-0000-0000-000000000003', 'USER_UPDATE',      'Update user details and role assignments',    0, NOW(), NOW()),
+    ('10000000-0000-0000-0000-000000000004', 'USER_DELETE',      'Soft-delete users inside the tenant',         0, NOW(), NOW()),
+    ('10000000-0000-0000-0000-000000000005', 'USER_HARD_DELETE', 'Permanently delete users from tenant',        0, NOW(), NOW()),
+    ('10000000-0000-0000-0000-000000000006', 'ROLE_READ',        'Read tenant roles and permission matrix',     0, NOW(), NOW()),
+    ('10000000-0000-0000-0000-000000000007', 'ROLE_MANAGE',      'Assign permissions to tenant roles',          0, NOW(), NOW()),
+    ('10000000-0000-0000-0000-000000000008', 'REPORT_VIEW',      'Execute analytical RBAC and tenant reports',  0, NOW(), NOW()),
+    ('10000000-0000-0000-0000-000000000009', 'REPORT_EXPORT',    'Export analytical reports',                   0, NOW(), NOW())
 ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO roles (id, name, description, version, created_at, updated_at)
 VALUES
-    ('20000000-0000-0000-0000-000000000001', 'TENANT_ADMIN', 'Full administrative control within the tenant schema', 0, NOW(), NOW()),
-    ('20000000-0000-0000-0000-000000000002', 'MANAGER',      'Manage users and view analytical reports',             0, NOW(), NOW()),
-    ('20000000-0000-0000-0000-000000000003', 'ANALYST',      'Read directory and execute jOOQ analytical reports',   0, NOW(), NOW()),
-    ('20000000-0000-0000-0000-000000000004', 'USER',         'Standard tenant user with read-only access',           0, NOW(), NOW())
+    ('20000000-0000-0000-0000-000000000001', 'TENANT_ADMIN', 'Full administrative control within the tenant',   0, NOW(), NOW()),
+    ('20000000-0000-0000-0000-000000000002', 'MANAGER',      'Manage users and view analytical reports',        0, NOW(), NOW()),
+    ('20000000-0000-0000-0000-000000000003', 'ANALYST',      'Read directory and execute analytical reports',   0, NOW(), NOW()),
+    ('20000000-0000-0000-0000-000000000004', 'USER',         'Standard tenant user with read-only access',      0, NOW(), NOW())
 ON CONFLICT (name) DO NOTHING;
 
 -- TENANT_ADMIN -> all permissions

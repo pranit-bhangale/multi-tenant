@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Building2,
   Users,
@@ -10,26 +10,32 @@ import {
   ShieldCheck,
   BarChart3,
   Radio,
-} from 'lucide-react';
+} from "lucide-react";
 import {
   PieChart,
   Pie,
   Cell,
   Tooltip as RechartsTooltip,
   ResponsiveContainer,
-} from 'recharts';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/Card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/Badge';
-import { useTenant } from '@/context/TenantContext';
-import { useAuth } from '@/context/AuthContext';
-import { tenantService } from '@/services/tenantService';
-import { userService } from '@/services/userService';
-import { roleService } from '@/services/roleService';
-import { reportService } from '@/services/reportService';
-import { formatRoleLabel } from '@/utils/rbac';
-import type { TenantReportResponse, TenantResponse } from '@/types/tenant';
-import type { TenantRbacReportResponse, UserResponse } from '@/types/identity';
+} from "recharts";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  CardDescription,
+} from "@/components/ui/Card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/Badge";
+import { useTenant } from "@/context/TenantContext";
+import { useAuth } from "@/context/AuthContext";
+import { tenantService } from "@/services/tenantService";
+import { userService } from "@/services/userService";
+import { roleService } from "@/services/roleService";
+import { reportService } from "@/services/reportService";
+import { formatRoleLabel } from "@/utils/rbac";
+import type { TenantReportResponse, TenantResponse } from "@/types/tenant";
+import type { TenantRbacReportResponse, UserResponse } from "@/types/identity";
 
 interface DashboardViewProps {
   onNavigate: (path: string) => void;
@@ -52,10 +58,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     isSuperAdmin,
     user,
   } = useAuth();
-  const { tenants, activeTenant, liveEvents, refreshTenants, isLoadingTenants } = useTenant();
+  const {
+    tenants,
+    activeTenant,
+    liveEvents,
+    refreshTenants,
+    isLoadingTenants,
+  } = useTenant();
 
-  const [platformReport, setPlatformReport] = useState<TenantReportResponse | null>(null);
-  const [rbacReport, setRbacReport] = useState<TenantRbacReportResponse | null>(null);
+  const [platformReport, setPlatformReport] =
+    useState<TenantReportResponse | null>(null);
+  const [rbacReport, setRbacReport] = useState<TenantRbacReportResponse | null>(
+    null,
+  );
   const [totalUsersCount, setTotalUsersCount] = useState<number>(0);
   const [recentUsers, setRecentUsers] = useState<UserResponse[]>([]);
   const [rolesCount, setRolesCount] = useState<number>(0);
@@ -75,7 +90,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             reportService.getRbacReport(false).then((rep) => {
               setRbacReport(rep);
               setTotalUsersCount(rep.totalUsers);
-            })
+            }),
           );
         }
         if (canAccessUsers) {
@@ -83,18 +98,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             userService.getUsers({ page: 0, size: 5 }).then((res) => {
               setTotalUsersCount((prev) => prev || res.totalElements);
               setRecentUsers(res.contents ?? []);
-            })
+            }),
           );
         }
         if (canAccessRoles) {
-          tasks.push(roleService.listRoles().then((roles) => setRolesCount(roles.length)));
+          tasks.push(
+            roleService
+              .listRoles()
+              .then((roles) => setRolesCount(roles.length)),
+          );
         }
         await Promise.allSettled(tasks);
       }
     } finally {
       setLoadingMetrics(false);
     }
-  }, [isAuthenticated, canAccessTenants, canViewReports, canAccessUsers, canAccessRoles]);
+  }, [
+    isAuthenticated,
+    canAccessTenants,
+    canViewReports,
+    canAccessUsers,
+    canAccessRoles,
+  ]);
 
   useEffect(() => {
     fetchMetrics();
@@ -104,19 +129,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     await Promise.all([refreshTenants(), fetchMetrics()]);
   };
 
-  const activeCount = platformReport?.activeTenants ?? tenants.filter((t) => t.status === 'ACTIVE').length;
-  const pendingCount = platformReport?.pendingTenants ?? tenants.filter((t) => t.status === 'PENDING').length;
-  const approvedCount = platformReport?.approvedTenants ?? tenants.filter((t) => t.status === 'APPROVED').length;
-  const suspendedCount = platformReport?.suspendedTenants ?? tenants.filter((t) => t.status === 'SUSPENDED').length;
-  const inactiveCount = platformReport?.inactiveTenants ?? tenants.filter((t) => t.status === 'INACTIVE').length;
+  const activeCount =
+    platformReport?.activeTenants ??
+    tenants.filter((t) => t.status === "ACTIVE").length;
+  const pendingCount =
+    platformReport?.pendingTenants ??
+    tenants.filter((t) => t.status === "PENDING").length;
+  const approvedCount =
+    platformReport?.approvedTenants ??
+    tenants.filter((t) => t.status === "APPROVED").length;
+  const suspendedCount =
+    platformReport?.suspendedTenants ??
+    tenants.filter((t) => t.status === "SUSPENDED").length;
+  const inactiveCount =
+    platformReport?.inactiveTenants ??
+    tenants.filter((t) => t.status === "INACTIVE").length;
   const totalTenantsCount = platformReport?.totalTenants ?? tenants.length;
 
   const tenantStatusChartData = [
-    { name: 'Active', value: activeCount, color: '#10b981' },
-    { name: 'Pending', value: pendingCount, color: '#f59e0b' },
-    { name: 'Approved', value: approvedCount, color: '#3b82f6' },
-    { name: 'Suspended', value: suspendedCount, color: '#ef4444' },
-    { name: 'Inactive', value: inactiveCount, color: '#71717a' },
+    { name: "Active", value: activeCount, color: "#10b981" },
+    { name: "Pending", value: pendingCount, color: "#f59e0b" },
+    { name: "Approved", value: approvedCount, color: "#3b82f6" },
+    { name: "Suspended", value: suspendedCount, color: "#ef4444" },
+    { name: "Inactive", value: inactiveCount, color: "#71717a" },
   ].filter((item) => item.value > 0);
 
   return (
@@ -127,21 +162,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <h1 className="text-xl font-bold tracking-tight text-foreground">
             System Overview & Operations
           </h1>
-          <div className="text-xs text-muted-foreground mt-1 space-y-0.5">
-            <div>
-              Active User: <span className="font-semibold text-foreground">{user?.username || 'Guest'}</span>
-            </div>
-            {!isSuperAdmin && (
-              <div>
-                Active Workspace:{' '}
-                <span className="font-semibold text-foreground">
-                  {activeTenant
-                    ? `${activeTenant.companyName} (${activeTenant.companyCode})`
-                    : user?.schemaName}
-                </span>
-              </div>
-            )}
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -152,23 +172,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             disabled={isLoadingTenants || loadingMetrics}
             className="gap-1.5 text-xs"
           >
-            <RefreshCw className={`size-3.5 ${isLoadingTenants || loadingMetrics ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={`size-3.5 ${isLoadingTenants || loadingMetrics ? "animate-spin" : ""}`}
+            />
             Refresh Telemetry
           </Button>
           {canViewReports && (
-            <Button variant="outline" size="sm" onClick={() => onNavigate('/reports')} className="gap-1.5 text-xs">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onNavigate("/reports")}
+              className="gap-1.5 text-xs"
+            >
               <BarChart3 className="size-3.5" />
               Open Reports
             </Button>
           )}
           {canCreateUsers && (
-            <Button variant="outline" size="sm" onClick={onOpenAddUser} className="gap-1.5 text-xs">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onOpenAddUser}
+              className="gap-1.5 text-xs"
+            >
               <Users className="size-3.5" />
               Add User
             </Button>
           )}
           {canAccessTenants && (
-            <Button size="sm" onClick={onOpenRegisterTenant} className="gap-1.5 text-xs">
+            <Button
+              size="sm"
+              onClick={onOpenRegisterTenant}
+              className="gap-1.5 text-xs"
+            >
               <Plus className="size-3.5" />
               Register Tenant
             </Button>
@@ -182,33 +218,46 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <Card className="hover:border-border/80 transition-all">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Total Registered Tenants</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Total Registered Tenants
+                </span>
                 <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
                   <Building2 className="size-4" />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline justify-between">
-                <span className="text-2xl font-bold text-foreground">{totalTenantsCount}</span>
+                <span className="text-2xl font-bold text-foreground">
+                  {totalTenantsCount}
+                </span>
                 <Badge variant="success" className="text-[9px]">
                   {activeCount} Active
                 </Badge>
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">{pendingCount} pending review</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {pendingCount} pending review
+              </p>
             </CardContent>
           </Card>
 
           <Card className="hover:border-border/80 transition-all">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Pending Approvals</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Pending Approvals
+                </span>
                 <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500">
                   <Clock className="size-4" />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline justify-between">
-                <span className="text-2xl font-bold text-foreground">{pendingCount}</span>
-                <Badge variant={pendingCount > 0 ? 'warning' : 'secondary'} className="text-[9px]">
-                  {pendingCount > 0 ? 'Action Needed' : 'Queue Clear'}
+                <span className="text-2xl font-bold text-foreground">
+                  {pendingCount}
+                </span>
+                <Badge
+                  variant={pendingCount > 0 ? "warning" : "secondary"}
+                  className="text-[9px]"
+                >
+                  {pendingCount > 0 ? "Action Needed" : "Queue Clear"}
                 </Badge>
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground">
@@ -220,13 +269,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <Card className="hover:border-border/80 transition-all">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Approved / Provisioned</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Approved / Provisioned
+                </span>
                 <div className="flex size-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-500">
                   <ShieldCheck className="size-4" />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline justify-between">
-                <span className="text-2xl font-bold text-foreground">{approvedCount}</span>
+                <span className="text-2xl font-bold text-foreground">
+                  {approvedCount}
+                </span>
                 <Badge variant="info" className="text-[9px]">
                   Ready to Activate
                 </Badge>
@@ -240,13 +293,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <Card className="hover:border-border/80 transition-all">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Suspended / Inactive</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Suspended / Inactive
+                </span>
                 <div className="flex size-8 items-center justify-center rounded-lg bg-red-500/10 text-red-500">
                   <Shield className="size-4" />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline justify-between">
-                <span className="text-2xl font-bold text-foreground">{suspendedCount + inactiveCount}</span>
+                <span className="text-2xl font-bold text-foreground">
+                  {suspendedCount + inactiveCount}
+                </span>
                 <Badge variant="secondary" className="text-[9px]">
                   Governance
                 </Badge>
@@ -262,21 +319,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <Card className="hover:border-border/80 transition-all">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Organization Users</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Organization Users
+                </span>
                 <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
                   <Users className="size-4" />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline justify-between">
-                <span className="text-2xl font-bold text-foreground">{totalUsersCount}</span>
+                <span className="text-2xl font-bold text-foreground">
+                  {totalUsersCount}
+                </span>
                 <Badge variant="success" className="text-[9px]">
-                  {rbacReport ? `${rbacReport.activeUsers} Active` : 'Directory Active'}
+                  {rbacReport
+                    ? `${rbacReport.activeUsers} Active`
+                    : "Directory Active"}
                 </Badge>
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {rbacReport
                   ? `${rbacReport.disabledUsers} disabled • ${rbacReport.softDeletedUsers} deleted`
-                  : 'User accounts in isolated schema'}
+                  : "User accounts in isolated schema"}
               </p>
             </CardContent>
           </Card>
@@ -284,39 +347,51 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <Card className="hover:border-border/80 transition-all">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Defined Tenant Roles</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Defined Tenant Roles
+                </span>
                 <div className="flex size-8 items-center justify-center rounded-lg bg-purple-500/10 text-purple-500">
                   <Shield className="size-4" />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline justify-between">
-                <span className="text-2xl font-bold text-foreground">{rolesCount || rbacReport?.roleBreakdown.length || 4}</span>
+                <span className="text-2xl font-bold text-foreground">
+                  {rolesCount || rbacReport?.roleBreakdown.length || 4}
+                </span>
                 <Badge variant="secondary" className="text-[9px]">
                   RBAC Active
                 </Badge>
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">Schema-scoped role definitions</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Schema-scoped role definitions
+              </p>
             </CardContent>
           </Card>
 
           <Card className="hover:border-border/80 transition-all">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">jOOQ RBAC Analytics</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  RBAC Analytics
+                </span>
                 <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
                   <BarChart3 className="size-4" />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline justify-between">
                 <span className="text-2xl font-bold text-foreground">
-                  {rbacReport ? 'Ready' : canViewReports ? 'Available' : 'Restricted'}
+                  {rbacReport
+                    ? "Ready"
+                    : canViewReports
+                      ? "Available"
+                      : "Restricted"}
                 </span>
                 <Badge variant="outline" className="text-[9px]">
                   CSV / JSON / PDF
                 </Badge>
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Multi-table effective permission audit
+                Permission audit
               </p>
             </CardContent>
           </Card>
@@ -329,7 +404,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <Card className="lg:col-span-2">
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
-                <CardTitle className="text-sm font-semibold">Registered Tenants Directory</CardTitle>
+                <CardTitle className="text-sm font-semibold">
+                  Registered Tenants Directory
+                </CardTitle>
                 <CardDescription className="text-xs">
                   Latest organization partitions from platform registry
                 </CardDescription>
@@ -337,7 +414,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <Button
                 variant="ghost"
                 size="xs"
-                onClick={() => onNavigate('/tenants')}
+                onClick={() => onNavigate("/tenants")}
                 className="gap-1 text-xs text-primary"
               >
                 Manage Tenants <ArrowUpRight className="size-3" />
@@ -346,26 +423,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <CardContent className="p-0">
               {tenants.length === 0 ? (
                 <div className="p-8 text-center text-xs text-muted-foreground">
-                  {isLoadingTenants ? 'Loading tenants...' : 'No tenants registered yet.'}
+                  {isLoadingTenants
+                    ? "Loading tenants..."
+                    : "No tenants registered yet."}
                 </div>
               ) : (
                 <div className="divide-y divide-border">
                   {tenants.slice(0, 5).map((t: TenantResponse) => (
-                    <div key={t.tenantId} className="flex items-center justify-between p-4 hover:bg-muted/20 transition-colors">
+                    <div
+                      key={t.tenantId}
+                      className="flex items-center justify-between p-4 hover:bg-muted/20 transition-colors"
+                    >
                       <div className="flex items-center gap-3">
                         <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 font-bold text-primary text-xs">
-                          {t.companyName ? t.companyName.charAt(0).toUpperCase() : 'T'}
+                          {t.companyName
+                            ? t.companyName.charAt(0).toUpperCase()
+                            : "T"}
                         </div>
                         <div>
-                          <div className="font-semibold text-xs text-foreground">{t.companyName}</div>
+                          <div className="font-semibold text-xs text-foreground">
+                            {t.companyName}
+                          </div>
                           <div className="text-[10px] text-muted-foreground">
-                            Code: {t.companyCode} • Schema: {t.schemaName} • Admin: {t.adminUsername}
+                            Code: {t.companyCode} • Schema: {t.schemaName} •
+                            Admin: {t.adminUsername}
                           </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-[10px] text-muted-foreground hidden sm:inline">
-                          {t.createdAt ? new Date(t.createdAt).toLocaleDateString() : 'N/A'}
+                          {t.createdAt
+                            ? new Date(t.createdAt).toLocaleDateString()
+                            : "N/A"}
                         </span>
                         <Badge status={t.status} />
                       </div>
@@ -381,9 +470,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     Live Provisioning Stream
                   </div>
                   {liveEvents.slice(0, 3).map((ev, idx) => (
-                    <div key={`${ev.tenantId}-${idx}`} className="flex items-center justify-between text-[11px]">
-                      <span className="text-foreground truncate">{ev.message}</span>
-                      <Badge status={ev.stage} className="text-[9px] px-1.5 py-0 ml-2 shrink-0" />
+                    <div
+                      key={`${ev.tenantId}-${idx}`}
+                      className="flex items-center justify-between text-[11px]"
+                    >
+                      <span className="text-foreground truncate">
+                        {ev.message}
+                      </span>
+                      <Badge
+                        status={ev.stage}
+                        className="text-[9px] px-1.5 py-0 ml-2 shrink-0"
+                      />
                     </div>
                   ))}
                 </div>
@@ -393,9 +490,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">Tenant Status Distribution</CardTitle>
+              <CardTitle className="text-sm font-semibold">
+                Tenant Status Distribution
+              </CardTitle>
               <CardDescription className="text-xs">
-                jOOQ aggregation across all non-deleted tenants
+                Aggregation across all non-deleted tenants
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col items-center justify-center pt-2">
@@ -427,12 +526,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                   <div className="w-full space-y-2 pt-2 border-t border-border">
                     {tenantStatusChartData.map((item) => (
-                      <div key={item.name} className="flex items-center justify-between text-xs">
+                      <div
+                        key={item.name}
+                        className="flex items-center justify-between text-xs"
+                      >
                         <div className="flex items-center gap-2">
-                          <span className="size-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                          <span className="text-muted-foreground">{item.name}</span>
+                          <span
+                            className="size-2.5 rounded-full"
+                            style={{ backgroundColor: item.color }}
+                          />
+                          <span className="text-muted-foreground">
+                            {item.name}
+                          </span>
                         </div>
-                        <span className="font-bold text-foreground">{item.value}</span>
+                        <span className="font-bold text-foreground">
+                          {item.value}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -446,16 +555,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <Card className="lg:col-span-2">
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
-                <CardTitle className="text-sm font-semibold">Organization User Directory</CardTitle>
+                <CardTitle className="text-sm font-semibold">
+                  Organization User Directory
+                </CardTitle>
                 <CardDescription className="text-xs">
-                  Active accounts within {activeTenant?.companyName || user?.schemaName}
+                  Active accounts within{" "}
+                  {activeTenant?.companyName || user?.schemaName}
                 </CardDescription>
               </div>
               {canAccessUsers && (
                 <Button
                   variant="ghost"
                   size="xs"
-                  onClick={() => onNavigate('/users')}
+                  onClick={() => onNavigate("/users")}
                   className="gap-1 text-xs text-primary"
                 >
                   Manage Users <ArrowUpRight className="size-3" />
@@ -466,25 +578,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {recentUsers.length === 0 ? (
                 <div className="p-8 text-center text-xs text-muted-foreground">
                   {canAccessUsers
-                    ? 'No users found in organization directory.'
-                    : 'User directory view requires USER_READ permission.'}
+                    ? "No users found in organization directory."
+                    : "User directory view requires USER_READ permission."}
                 </div>
               ) : (
                 <div className="divide-y divide-border">
                   {recentUsers.map((u) => (
-                    <div key={u.id} className="flex items-center justify-between p-4 hover:bg-muted/20 transition-colors">
+                    <div
+                      key={u.id}
+                      className="flex items-center justify-between p-4 hover:bg-muted/20 transition-colors"
+                    >
                       <div className="flex items-center gap-3">
                         <div className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-xs">
                           {u.username.charAt(0).toUpperCase()}
                         </div>
                         <div>
-                          <div className="font-semibold text-xs text-foreground">@{u.username}</div>
-                          <div className="text-[10px] text-muted-foreground">{u.email}</div>
+                          <div className="font-semibold text-xs text-foreground">
+                            @{u.username}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {u.email}
+                          </div>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {u.roles.map((r) => (
-                          <Badge key={r} variant="outline" className="text-[9px] px-1.5 py-0">
+                          <Badge
+                            key={r}
+                            variant="outline"
+                            className="text-[9px] px-1.5 py-0"
+                          >
                             <ShieldCheck className="size-2.5 mr-1 text-primary inline" />
                             {formatRoleLabel(r)}
                           </Badge>
@@ -499,29 +622,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">Workspace Context Summary</CardTitle>
-              <CardDescription className="text-xs">
-                Isolated PostgreSQL schema & tenant status
-              </CardDescription>
+              <CardTitle className="text-sm font-semibold">
+                Workspace Context Summary
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               <div className="flex justify-between p-2.5 rounded-lg border border-border bg-muted/20">
                 <span className="text-muted-foreground">Company Name</span>
                 <span className="font-semibold truncate max-w-[150px]">
-                  {activeTenant?.companyName || 'N/A'}
+                  {activeTenant?.companyName || "N/A"}
                 </span>
               </div>
               <div className="flex justify-between p-2.5 rounded-lg border border-border bg-muted/20">
                 <span className="text-muted-foreground">Company Code</span>
-                <span className="font-semibold">{activeTenant?.companyCode || 'N/A'}</span>
+                <span className="font-semibold">
+                  {activeTenant?.companyCode || "N/A"}
+                </span>
               </div>
               <div className="flex justify-between p-2.5 rounded-lg border border-border bg-muted/20">
-                <span className="text-muted-foreground">PostgreSQL Schema</span>
-                <span className="font-semibold">{activeTenant?.schemaName || user?.schemaName}</span>
+                <span className="text-muted-foreground">Schema</span>
+                <span className="font-semibold">
+                  {activeTenant?.schemaName || user?.schemaName}
+                </span>
               </div>
               <div className="flex justify-between p-2.5 rounded-lg border border-border bg-muted/20">
                 <span className="text-muted-foreground">Tenant Status</span>
-                <Badge status={activeTenant?.status || 'ACTIVE'} className="text-[9px] px-1.5 py-0" />
+                <Badge
+                  status={activeTenant?.status || "ACTIVE"}
+                  className="text-[9px] px-1.5 py-0"
+                />
               </div>
             </CardContent>
           </Card>

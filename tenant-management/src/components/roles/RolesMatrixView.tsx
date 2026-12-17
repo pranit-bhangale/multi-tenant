@@ -1,19 +1,34 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Shield, RefreshCw, Save, Lock, ShieldAlert, Check } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/Badge';
-import { roleService } from '@/services/roleService';
-import { useAuth } from '@/context/AuthContext';
-import { formatPermissionLabel, formatRoleLabel } from '@/utils/rbac';
-import type { PermissionName, RoleName } from '@/types/auth';
-import type { PermissionResponse, RoleResponse } from '@/types/identity';
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  Shield,
+  RefreshCw,
+  Save,
+  Lock,
+  ShieldAlert,
+  Check,
+} from "lucide-react";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/Card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/Badge";
+import { roleService } from "@/services/roleService";
+import { useAuth } from "@/context/AuthContext";
+import { formatPermissionLabel, formatRoleLabel } from "@/utils/rbac";
+import type { PermissionName, RoleName } from "@/types/auth";
+import type { PermissionResponse, RoleResponse } from "@/types/identity";
 
 export const RolesMatrixView: React.FC = () => {
   const { canAccessRoles, canManageRoles } = useAuth();
   const [roles, setRoles] = useState<RoleResponse[]>([]);
   const [permissions, setPermissions] = useState<PermissionResponse[]>([]);
-  const [draft, setDraft] = useState<Record<RoleName, Set<PermissionName>>>({} as Record<RoleName, Set<PermissionName>>);
+  const [draft, setDraft] = useState<Record<RoleName, Set<PermissionName>>>(
+    {} as Record<RoleName, Set<PermissionName>>,
+  );
   const [loading, setLoading] = useState(true);
   const [savingRole, setSavingRole] = useState<RoleName | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +51,9 @@ export const RolesMatrixView: React.FC = () => {
       });
       setDraft(nextDraft);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load RBAC matrix');
+      setError(
+        err instanceof Error ? err.message : "Failed to load RBAC matrix",
+      );
     } finally {
       setLoading(false);
     }
@@ -52,15 +69,19 @@ export const RolesMatrixView: React.FC = () => {
         <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-500 mx-auto">
           <Lock className="size-6" />
         </div>
-        <h2 className="text-base font-bold text-foreground">Access Restricted</h2>
-        <p className="text-xs text-muted-foreground">Requires <code className="font-mono">PERM_ROLE_READ</code>.</p>
+        <h2 className="text-base font-bold text-foreground">
+          Access Restricted
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Requires <code className="font-mono">PERM_ROLE_READ</code>.
+        </p>
       </Card>
     );
   }
 
   const togglePermission = (roleName: RoleName, permName: PermissionName) => {
     if (!canManageRoles) return;
-    if (roleName === 'TENANT_ADMIN' && permName === 'ROLE_MANAGE') return;
+    if (roleName === "TENANT_ADMIN" && permName === "ROLE_MANAGE") return;
 
     setDraft((prev) => {
       const updated = new Set(prev[roleName] || []);
@@ -77,11 +98,17 @@ export const RolesMatrixView: React.FC = () => {
     setNotice(null);
     try {
       const updatedPerms = Array.from(draft[roleName] || []);
-      await roleService.assignPermissions(roleName, { permissions: updatedPerms });
+      await roleService.assignPermissions(roleName, {
+        permissions: updatedPerms,
+      });
       setNotice(`Updated permissions for ${formatRoleLabel(roleName)}.`);
       await loadMatrix();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to update role permissions');
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update role permissions",
+      );
     } finally {
       setSavingRole(null);
     }
@@ -96,12 +123,19 @@ export const RolesMatrixView: React.FC = () => {
             Roles & Permissions Matrix
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Permissions are bound exclusively to constant tenant roles inside your schema
+            Permissions are bound exclusively to constant tenant roles inside
+            your schema
           </p>
         </div>
 
-        <Button variant="outline" size="sm" onClick={loadMatrix} disabled={loading} className="gap-1.5">
-          <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={loadMatrix}
+          disabled={loading}
+          className="gap-1.5"
+        >
+          <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh
         </Button>
       </div>
@@ -120,11 +154,13 @@ export const RolesMatrixView: React.FC = () => {
 
       <Card>
         <CardHeader className="pb-3 border-b border-border">
-          <CardTitle className="text-sm font-semibold">Tenant Permission Grid</CardTitle>
+          <CardTitle className="text-sm font-semibold">
+            Tenant Permission Grid
+          </CardTitle>
           <CardDescription className="text-xs">
             {canManageRoles
-              ? 'Toggle permissions per role and save changes. TENANT_ADMIN always retains ROLE_MANAGE.'
-              : 'Read-only view (PERM_ROLE_MANAGE required to edit).'}
+              ? "Toggle permissions per role and save changes."
+              : "Read-only view."}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0 overflow-x-auto">
@@ -135,7 +171,9 @@ export const RolesMatrixView: React.FC = () => {
                 {roles.map((role) => (
                   <th key={role.id} className="py-3 px-4 text-center">
                     <div className="flex flex-col items-center gap-1">
-                      <span className="text-foreground">{formatRoleLabel(role.name)}</span>
+                      <span className="text-foreground">
+                        {formatRoleLabel(role.name)}
+                      </span>
                       {canManageRoles && (
                         <Button
                           size="xs"
@@ -145,7 +183,7 @@ export const RolesMatrixView: React.FC = () => {
                           className="h-6 px-2 text-[10px] gap-1"
                         >
                           <Save className="size-2.5" />
-                          {savingRole === role.name ? 'Saving...' : 'Save'}
+                          {savingRole === role.name ? "Saving..." : "Save"}
                         </Button>
                       )}
                     </div>
@@ -155,26 +193,42 @@ export const RolesMatrixView: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-border">
               {permissions.map((perm) => (
-                <tr key={perm.id} className="hover:bg-muted/20 transition-colors">
+                <tr
+                  key={perm.id}
+                  className="hover:bg-muted/20 transition-colors"
+                >
                   <td className="py-3 px-4">
-                    <div className="font-semibold text-foreground">{formatPermissionLabel(perm.name)}</div>
-                    <div className="text-[10px] text-muted-foreground">{perm.description}</div>
+                    <div className="font-semibold text-foreground">
+                      {formatPermissionLabel(perm.name)}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">
+                      {perm.description}
+                    </div>
                   </td>
                   {roles.map((role) => {
                     const checked = draft[role.name]?.has(perm.name) ?? false;
-                    const locked = role.name === 'TENANT_ADMIN' && perm.name === 'ROLE_MANAGE';
+                    const locked =
+                      role.name === "TENANT_ADMIN" &&
+                      perm.name === "ROLE_MANAGE";
                     return (
-                      <td key={`${role.id}-${perm.id}`} className="py-3 px-4 text-center">
+                      <td
+                        key={`${role.id}-${perm.id}`}
+                        className="py-3 px-4 text-center"
+                      >
                         <button
                           type="button"
                           disabled={!canManageRoles || locked}
                           onClick={() => togglePermission(role.name, perm.name)}
-                          title={locked ? 'TENANT_ADMIN must retain ROLE_MANAGE' : undefined}
+                          title={
+                            locked
+                              ? "TENANT_ADMIN must retain ROLE_MANAGE"
+                              : undefined
+                          }
                           className={`inline-flex size-6 items-center justify-center rounded-md border transition-colors ${
                             checked
-                              ? 'bg-primary text-primary-foreground border-primary'
-                              : 'bg-background text-transparent border-border hover:border-primary/50'
-                          } ${(!canManageRoles || locked) ? 'opacity-70 cursor-not-allowed' : ''}`}
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "bg-background text-transparent border-border hover:border-primary/50"
+                          } ${!canManageRoles || locked ? "opacity-70 cursor-not-allowed" : ""}`}
                         >
                           <Check className="size-3.5" />
                         </button>
@@ -192,7 +246,9 @@ export const RolesMatrixView: React.FC = () => {
         {roles.map((r) => (
           <Card key={r.id} className="p-4 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-xs text-foreground">{formatRoleLabel(r.name)}</span>
+              <span className="font-bold text-xs text-foreground">
+                {formatRoleLabel(r.name)}
+              </span>
               <Badge variant="secondary" className="text-[10px]">
                 {r.permissions.length} perms
               </Badge>

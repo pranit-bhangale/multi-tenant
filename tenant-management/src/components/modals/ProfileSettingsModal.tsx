@@ -1,16 +1,24 @@
-import React from 'react';
-import { ShieldCheck, Layers, User } from 'lucide-react';
-import { Modal } from '@/components/ui/Modal';
-import { Badge } from '@/components/ui/Badge';
-import { useAuth } from '@/context/AuthContext';
-import { extractPermissions, extractRoles, formatPermissionLabel, formatRoleLabel } from '@/utils/rbac';
+import React from "react";
+import { ShieldCheck, Layers, User } from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
+import { Badge } from "@/components/ui/Badge";
+import { useAuth } from "@/context/AuthContext";
+import {
+  extractPermissions,
+  extractRoles,
+  formatPermissionLabel,
+  formatRoleLabel,
+} from "@/utils/rbac";
 
 interface ProfileSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({ isOpen, onClose }) => {
+export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
+  isOpen,
+  onClose,
+}) => {
   const { user, isSuperAdmin } = useAuth();
   if (!user) return null;
 
@@ -21,8 +29,8 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({ isOp
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Active Session Principal"
-      description="RS256 JWT identity and role-derived authorities"
+      title="Active Session"
+      description="View your active session details."
       maxWidth="md"
     >
       <div className="space-y-4 text-xs">
@@ -31,7 +39,9 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({ isOp
             <span className="text-muted-foreground flex items-center gap-1.5">
               <User className="size-3.5" /> Username
             </span>
-            <span className="font-semibold text-foreground">{user.username}</span>
+            <span className="font-semibold text-foreground">
+              {user.username}
+            </span>
           </div>
           {user.email && (
             <div className="flex items-center justify-between">
@@ -44,7 +54,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({ isOp
               <Layers className="size-3.5" /> Schema Scope
             </span>
             <Badge variant="secondary" className="text-[10px]">
-              {isSuperAdmin ? 'platform' : user.schemaName}
+              {isSuperAdmin ? "platform" : user.schemaName}
             </Badge>
           </div>
         </div>
@@ -63,7 +73,9 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({ isOp
         </div>
 
         <div className="space-y-2">
-          <div className="font-semibold text-foreground">Effective Permissions ({permissions.length})</div>
+          <div className="font-semibold text-foreground">
+            Effective Permissions ({permissions.length})
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {permissions.map((p) => (
               <Badge key={p} variant="outline" className="text-[10px]">
